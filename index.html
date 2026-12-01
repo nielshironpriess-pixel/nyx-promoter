@@ -1225,11 +1225,22 @@ function vHive() {
     <div class="daybar"><button data-hday="-1" aria-label="Dagen før">‹</button>
       <label class="dpick"><b>Hive</b><span>${dayLabel(date)} <em>▾</em></span><input type="date" id="hiveDate" value="${date}" aria-label="Vælg dato"></label>
       <button data-hday="1" aria-label="Dagen efter">›</button></div>
-    <div class="nsum num"><span>${nBorde(bs.filter(active).length)}</span>${exp ? `<span>${kr(exp)}</span>` : ""}</div>
+    <div class="nsum num"><span>${nBorde(bs.filter(active).length)}</span>${exp ? `<span>${kr(exp)}</span>` : ""}<button class="chip" data-act="hivealle" style="cursor:pointer">Alle datoer ›</button></div>
     ${moveBar()}<div class="map ${ui.move ? "movemode" : ""}" style="aspect-ratio:920/${A.h}">${items}</div>
     <p class="maptip">Tryk på et bord for at booke det. Hold fingeren på et bord for at flytte det.</p>
     <h2>Borde denne dag</h2>
-    ${bs.length ? `<div class="list">${bs.map(bookingRow).join("")}</div>` : `<div class="empty">Ingen borde på Hive denne dag.</div>`}`;
+    ${bs.length ? `<div class="list">${bs.map(bookingRow).join("")}</div>` : `<div class="empty">Ingen borde på Hive denne dag.</div>`}
+    ${hiveDates(date)}`;
+}
+/* alle datoer med Hive-borde: tryk for at hoppe til datoen */
+function hiveDates(cur) {
+  const today = todayISO(), by = {};
+  S.bookings.filter((b) => isHiveClub(b.club) && active(b) && b.date).forEach((b) => (by[b.date] ||= []).push(b));
+  const row = (dt) => { const xs = by[dt], exp = xs.reduce((a, b) => a + num(b.expected), 0), sold = xs.reduce((a, b) => a + sold_(b), 0);
+    return `<button class="row" data-hivedate="${dt}"${dt === cur ? ' style="outline:2px solid var(--accent, #7b2433)"' : ""}><span class="tag num">${d(dt).getDate()}/${d(dt).getMonth() + 1}</span><span class="mid"><span class="t">${esc(dayLabel(dt))}</span><span class="s">${esc(xs.map((b) => (b.table ? b.table + " " : "") + first(b.name || "")).join(" · "))}</span></span><span class="right num">${kr(sold || exp)}<small>${nBorde(xs.length)}</small></span></button>`; };
+  const up = Object.keys(by).filter((x) => x >= today).sort(), past = Object.keys(by).filter((x) => x < today).sort().reverse();
+  return `<h2 id="hivealle">Alle datoer på Hive</h2>${up.length ? `<div class="list">${up.map(row).join("")}</div>` : `<div class="empty">Ingen kommende Hive-borde.</div>`}
+    ${past.length ? `<details style="margin-top:12px"><summary class="note" style="cursor:pointer">Tidligere datoer (${past.length})</summary><div class="list" style="margin-top:8px">${past.map(row).join("")}</div></details>` : ""}`;
 }
 /* ---------- profil ---------- */
 const profile = () => (S.settings && S.settings.profile) || {};
@@ -2491,6 +2502,7 @@ view.addEventListener("change", (e) => {
 view.addEventListener("click", (e) => {
   const t = (s) => e.target.closest(s);
   let x;
+  if ((x = t("[data-hivedate]"))) { ui.hiveDate = x.dataset.hivedate; render(); return window.scrollTo({ top: 0, behavior: "smooth" }); }
   if ((x = t("[data-teamopen]"))) { ui.teamOpen = ui.teamOpen === x.dataset.teamopen ? null : x.dataset.teamopen; return render(); }
   if ((x = t("[data-gomap]"))) {
     const b = S.bookings.find((y) => y.id === x.dataset.gomap); if (!b) return;
@@ -2575,6 +2587,7 @@ view.addEventListener("click", (e) => {
   if (act === "whatsnew") return whatsNew(true);
   if (act === "seenmsg") return seenInbox();
   if (act === "crewseen") return crewSeen();
+  if (act === "hivealle") { const h = document.getElementById("hivealle"); if (h) h.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   if (act === "profile") return profileSheet();
   if (act === "scan") startScan();
   if (act === "editnight") nightSheet(ui.date);
