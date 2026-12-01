@@ -1054,7 +1054,7 @@ function render() {
   if (!S.ready) return;
   const y = window.scrollY;
   badge();
-  let html = { home: vHome, hivesalg: vHiveSales, hive: vHive, events: vEvents, borde: vNight, night: vNight, stats: vStats, noter: vNoter, kunder: vKunder, crew: vCrew, liste: vListe, moon: vMoon, mere: vMore, opfolg: vFollow, beskeder: vInbox, hiveloen: vHiveLoen }[ui.tab]();
+  let html = { home: vHome, hivesalg: vHiveSales, hive: vHive, events: vEvents, borde: vNight, night: vNight, stats: vStats, noter: vNoter, kunder: vKunder, crew: vCrew, liste: vListe, moon: vMoon, mere: vMore, opfolg: vFollow, beskeder: vInbox, hiveloen: vHiveLoen, solgte: vSolgte }[ui.tab]();
   if (MORE_TABS.includes(ui.tab) && ui.tab !== "mere") html = html.replace('<div class="top"><span></span>', '<div class="top"><button class="pillbtn" data-tab-go="mere">‹ Mere</button>');
   view.innerHTML = html;
   whatsNew();
@@ -1063,7 +1063,7 @@ function render() {
   if (ui.keepScroll) window.scrollTo(0, y);
   ui.keepScroll = true;
 }
-const MORE_TABS = ["mere", "crew", "events", "moon", "kunder", "noter", "beskeder", "hiveloen"];
+const MORE_TABS = ["solgte", "mere", "crew", "events", "moon", "kunder", "noter", "beskeder", "hiveloen"];
 const go = (tab, extra = {}) => { Object.assign(ui, extra, { tab }); ui.keepScroll = false; render(); window.scrollTo(0, 0); };
 
 /* ---------- events ---------- */
@@ -1500,6 +1500,26 @@ function vHiveSales() {
 `;
 }
 /* All time: alt du har solgt, Søpavillonen og Hive hver for sig og samlet */
+/* alle dine borde (Sø + Hive) med datoer, nyeste først */
+const solgtRow = (b) => `<button class="row" data-booking="${esc(b.id)}"><span class="tag num ${b.status}">${esc(b.table || "?")}</span><span class="mid"><span class="t">${esc(b.name || "Uden navn")}</span><span class="s">${esc(dayLabel(b.date))} · ${esc(b.club || "Sø")}${num(b.guests) ? " · " + num(b.guests) + " pers." : ""}</span></span><span class="right num">${kr(sold_(b) || b.expected)}<small>${sold_(b) ? (extra(b) > 0 && num(b.expected) ? "+" + kr(extra(b)) : "solgt") : STATUS[b.status]}</small></span></button>`;
+function vSolgte() {
+  const f = ui.sfilter || "alle", today = todayISO();
+  const all = myBookings().filter((b) => b.date && b.status !== "aflyst" && b.status !== "udeblev")
+    .filter((b) => f === "alle" || (f === "hive" ? hiveB(b) : !b.club));
+  const up = all.filter((b) => b.date >= today && b.status !== "kom").sort((a, b) => a.date.localeCompare(b.date));
+  const done = all.filter((b) => !up.includes(b)).sort((a, b) => b.date.localeCompare(a.date));
+  const sold = done.reduce((a, b) => a + sold_(b), 0), upExp = up.reduce((a, b) => a + num(b.expected), 0);
+  const byMonth = {}; done.forEach((b) => (byMonth[b.date.slice(0, 7)] ||= []).push(b));
+  const chip = (k, l) => `<button data-sfilter="${k}" aria-pressed="${f === k}">${l}</button>`;
+  return `<div class="top"><span></span><div class="title"><b>Alle dine borde</b><span>Søpavillonen og Hive</span></div><span></span></div>
+    <div class="seg" style="grid-template-columns:1fr 1fr 1fr">${chip("alle", "Alle")}${chip("so", "Sø")}${chip("hive", "Hive")}</div>
+    <section class="cmp num" style="margin-top:0"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-end">
+      <div><div class="sub">Solgt i alt</div><div class="big" style="font-size:30px;color:var(--green)">${kr(sold)}</div><div class="sub">${nBorde(done.length)}</div></div>
+      <div style="text-align:right"><div class="sub">Kommende</div><div class="big" style="font-size:30px">${up.length}</div><div class="sub">${upExp ? "for " + kr(upExp) : "&nbsp;"}</div></div></div></section>
+    ${up.length ? `<h2>Kommende</h2><div class="list">${up.map(solgtRow).join("")}</div>` : ""}
+    ${Object.keys(byMonth).map((m) => `<h2>${esc(monthName(m))} · ${kr(byMonth[m].reduce((a, b) => a + sold_(b), 0))}</h2><div class="list">${byMonth[m].map(solgtRow).join("")}</div>`).join("")}
+    ${!all.length ? `<div class="empty">Ingen borde endnu.</div>` : ""}`;
+}
 function allTimeCard() {
   const all = myBookings().filter((b) => b.status === "kom" && num(b.spent));
   const so = all.filter((b) => !b.club), hv = all.filter(hiveB);
@@ -1513,6 +1533,7 @@ function allTimeCard() {
     <div class="big" style="font-size:30px;margin-top:4px">${kr(tot)}</div>
     <div class="sub">${nBorde(so.length + hv.length)} solgt${!isCrew() && prov ? " · provision " + kr(prov) : ""}</div>
     <div class="cchips" style="margin-top:8px"><span>Søpavillonen ${kr(sS)} · ${nBorde(so.length)}</span><span>Hive ${kr(sH)} · ${nBorde(hv.length)}</span></div>
+    <button class="btn" data-tab-go="solgte" style="margin-top:10px;width:100%">Se alle dine borde med datoer ›</button>
   </section>`;
 }
 function totalCard(m, h, pct, hpct) {
@@ -1627,6 +1648,7 @@ function vMore() {
     ${isCrew() ? row('data-tab-go="beskeder"', S2("msg"), "Beskeder", "Fra " + esc(first((store.boss && store.boss.name) || "din promoter")), inboxUnread().length) : crewRow}
     ${row('data-tab-go="events"', S2("cal"), "Alle aftener", "Kommende og tidligere aftener")}
     ${row('data-tab-go="moon"', S2("menu"), "Menu til kunder", "Menukort, bordkort og pakker")}
+    ${row('data-tab-go="solgte"', S2("users"), "Alle dine borde", "Sø og Hive med datoer")}
     ${row('data-tab-go="kunder"', S2("users"), "Bedste kunder", "Dem der bruger mest")}
     ${row('data-tab-go="noter"', S2("noter"), "Noter og selskaber", "")}
     ${isBoss() ? row('data-tab-go="hiveloen"', S2("star"), "Hive-løn", "Giv Hive adgang til dine Hive-borde") : ""}
@@ -2503,6 +2525,7 @@ view.addEventListener("click", (e) => {
   const t = (s) => e.target.closest(s);
   let x;
   if ((x = t("[data-hivedate]"))) { ui.hiveDate = x.dataset.hivedate; render(); return window.scrollTo({ top: 0, behavior: "smooth" }); }
+  if ((x = t("[data-sfilter]"))) { ui.sfilter = x.dataset.sfilter; return render(); }
   if ((x = t("[data-teamopen]"))) { ui.teamOpen = ui.teamOpen === x.dataset.teamopen ? null : x.dataset.teamopen; return render(); }
   if ((x = t("[data-gomap]"))) {
     const b = S.bookings.find((y) => y.id === x.dataset.gomap); if (!b) return;
