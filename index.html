@@ -787,7 +787,7 @@ const store = {
     Object.assign(S, by, { settings: { pct: 0, ...settings }, ready: true });
     if (before && this.crew && this.crew.length) {
       const fresh = S.bookings.filter((b) => !before.has(b.id) && crewName(ownerOf(b)));
-      if (fresh.length) try { const b = fresh[0]; toast(`${first(crewName(ownerOf(b)))} bookede ${b.club || "Søpavillonen"} · bord ${b.table || "?"} · ${dayLabel(b.date)}${fresh.length > 1 ? " (+" + (fresh.length - 1) + ")" : ""}`, 6000); } catch {}
+      if (fresh.length) try { const b = fresh[0]; toast(`${first(crewName(ownerOf(b)))} bookede ${b.club || "Søpavillonen"} · bord ${tbl(b)} · ${dayLabel(b.date)}${fresh.length > 1 ? " (+" + (fresh.length - 1) + ")" : ""}`, 6000); } catch {}
     }
     try { this.listenCrew(); } catch {}
     setBoot("render");
@@ -989,7 +989,7 @@ function vViewer() {
   const spent = rows.reduce((a, b) => a + num(b.spent), 0), missing = rows.filter((b) => b.date <= todayISO() && !num(b.spent)).length;
   const days = [...new Set(rows.map((b) => b.date))];
   const list = days.map((dt) => `<h2>${esc(dayLabel(dt))}</h2><div class="list">${rows.filter((b) => b.date === dt).map((b) => `<div class="vrow">
-      <span class="tag num">${esc(b.table || "?")}</span>
+      <span class="tag num">${esc(tbl(b))}</span>
       <span><span class="t">${esc(b.name || "Uden navn")}</span><br><span class="s">${[num(b.guests) ? num(b.guests) + " pers." : "", num(b.expected) ? "min. " + kr(b.expected) : ""].filter(Boolean).join(" · ") || "&nbsp;"}</span></span>
       <input inputmode="numeric" data-vspent="${esc(b.id)}" value="${num(b.spent) ? Math.round(num(b.spent)) : ""}" placeholder="Brugt" aria-label="Brugt i alt bord ${esc(b.table)}" class="${num(b.spent) ? "ok" : ""}">
     </div>`).join("")}</div>`).join("");
@@ -1003,7 +1003,7 @@ function vViewer() {
 function vCopyText() {
   const rows = vRows().filter((b) => b.date.slice(0, 7) === ui.vmonth).sort((a, b) => a.date.localeCompare(b.date));
   const tot = rows.reduce((a, b) => a + num(b.spent), 0);
-  return [`Hive – ${first(store.viewer.boss)} – ${payName(ui.vmonth, true)}`, "", ...rows.map((b) => `${dayLabel(b.date)} · bord ${b.table || "?"} · ${b.name || "uden navn"} · ${num(b.spent) ? kr(b.spent) : "mangler beløb"}`), "", `I alt: ${kr(tot)} (${nBorde(rows.length)})`].join("\n");
+  return [`Hive – ${first(store.viewer.boss)} – ${payName(ui.vmonth, true)}`, "", ...rows.map((b) => `${dayLabel(b.date)} · bord ${tbl(b)} · ${b.name || "uden navn"} · ${num(b.spent) ? kr(b.spent) : "mangler beløb"}`), "", `I alt: ${kr(tot)} (${nBorde(rows.length)})`].join("\n");
 }
 async function vSaveSpent(id, val) {
   const n = num(val);
@@ -1165,16 +1165,32 @@ function bdaySection(today) {
 function moveBar() {
   if (!ui.move) return "";
   const b = S.bookings.find((x) => x.id === ui.move.id); if (!b) { ui.move = null; return ""; }
-  return `<div class="movebar"><span>Flyt ${esc(b.name || "bordet")} fra bord ${esc(b.table)}${b.club ? "" : " (" + esc(b.area) + ")"}<br><small style="font-weight:600">Tryk på det nye bord${b.club ? "" : ". Skift område med pilene"}</small></span><button data-movecancel>Annullér</button></div>`;
+  if (ui.move.link) return `<div class="movebar"><span>🔗 Sæt sammen med bord ${esc(tbl(b))}<br><small style="font-weight:600">Tryk på de ledige borde, der skal høre til. Tryk igen for at fjerne.</small></span><button data-movecancel>Færdig</button></div>`;
+  return `<div class="movebar"><span>Flyt ${esc(b.name || "bordet")} fra bord ${esc(tbl(b))}${b.club ? "" : " (" + esc(b.area) + ")"}<br><small style="font-weight:600">Tryk på det nye bord${b.club ? "" : ". Skift område med pilene"}</small></span><span style="display:flex;flex-direction:column;gap:6px"><button data-movelink>🔗 Sæt sammen</button><button data-movecancel>Annullér</button></span></div>`;
 }
-function startMove(b) {
+function startMove(b, link) {
   if (!b || (b.area === "Andet" && !isHiveClub(b.club))) return toast("Det her bord ligger ikke på kortet");
-  ui.move = { id: b.id };
+  ui.move = { id: b.id, link: !!link };
   if (isHiveClub(b.club)) { ui.hiveDate = b.date; go("hive"); }
   else { const ai = AREAS.findIndex((a) => a.name === b.area); if (ai >= 0) ui.area = ai; ui.mode = "kort"; go("night", { date: b.date }); }
   try { navigator.vibrate && navigator.vibrate(15); } catch {}
 }
+async function toggleLink(area, table) {
+  const b = S.bookings.find((x) => x.id === ui.move.id);
+  if (!b) { ui.move = null; return render(); }
+  const hive = isHiveClub(b.club), t = String(table);
+  if (!hive && area !== b.area) return toast("Borde kan kun sættes sammen i samme område");
+  if (String(b.table) === t) return toast(`Bord ${t} er hovedbordet`);
+  const link = (Array.isArray(b.link) ? b.link : []).map(String);
+  if (link.includes(t)) { await safe(store.put("bookings", { ...b, link: link.filter((x) => x !== t) })); return toast(`Bord ${t} er taget fra igen`); }
+  const tk = takenAt(b.date, area, t, hive); if (tk) return takenToast(tk);
+  const other = hive ? hiveAt(b.date, t) : bookingAt(b.date, area, t);
+  if (other) return toast(`Bord ${t} er allerede booket`);
+  await safe(store.put("bookings", { ...b, link: [...link, t] }));
+  toast(`Bord ${tbl({ ...b, link: [...link, t] })} er nu ét bord`);
+}
 async function finishMove(area, table) {
+  if (ui.move && ui.move.link) return toggleLink(area, table);
   const b = S.bookings.find((x) => x.id === ui.move.id); ui.move = null;
   if (!b) return render();
   const hive = isHiveClub(b.club);
@@ -1183,8 +1199,8 @@ async function finishMove(area, table) {
   if (tk) { takenToast(tk); return render(); }
   const other = hive ? hiveAt(b.date, table) : bookingAt(b.date, area, table);
   const from = { area: b.area, table: b.table };
-  await safe(store.put("bookings", { ...b, area: hive ? b.area : area, table: String(table) }));
-  if (other) await safe(store.put("bookings", { ...other, area: from.area, table: String(from.table) }));
+  await safe(store.put("bookings", { ...b, area: hive ? b.area : area, table: String(table), link: [] }));
+  if (other) await safe(store.put("bookings", { ...other, area: from.area, table: String(from.table), link: [] }));
   toast(other ? `Byttet: ${first(b.name) || "bordet"} → ${table}, ${first(other.name) || "det andet"} → ${from.table}` : `${first(b.name) || "Bordet"} er flyttet til bord ${table}`);
 }
 /* borde solgt af andre promotere i Nyx: pris + overbud (mindst 50 % over) */
@@ -1214,9 +1230,13 @@ function nyxSoldBox(n) {
 }
 /* borde solgt af chefen eller resten af holdet (underpromoteren ser kun at de er optaget) */
 const takenAt = (date, area, table, hive) => isCrew() && !(hive ? hiveAt(date, table) : bookingAt(date, area, table))
-  ? (store.taken || []).find((t) => t.date === date && String(t.table) === String(table) && (hive ? isHiveClub(t.club) : !t.club && t.area === area)) : null;
+  ? (store.taken || []).find((t) => t.date === date && onTable(t, table) && (hive ? isHiveClub(t.club) : !t.club && t.area === area)) : null;
 function takenToast(t) { toast(`Bord ${t.table} er solgt${t.who ? " af " + first(t.who) : ""}`); }
-function bookingAt(date, area, table) { return S.bookings.find((b) => b.date === date && b.area === area && String(b.table) === String(table) && active(b)); }
+/* sammenkoblede borde: b.link = ekstra bordnumre, der hører til samme booking (fx 4 + 5) */
+const tablesOf = (b) => [b.table, ...(Array.isArray(b.link) ? b.link : [])].filter((t) => t != null && t !== "").map(String);
+const tbl = (b) => tablesOf(b).join("+") || "?";
+const onTable = (b, table) => tablesOf(b).includes(String(table));
+function bookingAt(date, area, table) { return S.bookings.find((b) => b.date === date && b.area === area && onTable(b, table) && active(b)); }
 function vNight() {
   const date = ui.date || nextNight();
   ui.date = date;
@@ -1243,7 +1263,7 @@ function vNight() {
     if (it.k === "h") return `<div class="hatch" style="${pos}">${it.label || ""}</div>`;
     if (it.k === "b") return `<div class="blk ${it.v ? "v" : ""}" style="${pos}"><span>${esc(it.label)}</span></div>`;
     const b = bookingAt(date, A.name, it.id), ns = nyxSoldAt(date, A.name, it.id), tk = !b && (takenAt(date, A.name, it.id) || ns);
-    return `<button class="tb ${it.k === "r" ? "round" : ""} ${b ? (isOther(b) ? "taken" : b.status) : tk ? "taken" : ""} ${b && ui.move && ui.move.id === b.id ? "moving" : ""}" style="${pos}" data-table="${it.id}"${b ? ` data-bid="${esc(b.id)}"` : ""} aria-label="Bord ${it.id}${b ? ", " + esc(b.name) : tk ? ", solgt" : ", ledigt"}"><b>${it.id}</b><small>${b && !isOther(b) ? esc(shortName(b.name)) : (tk || b) && ns && ns.price ? "Solgt " + kShort(ns.price) : tk || b ? "Solgt" : esc(it.cap)}</small></button>`;
+    return `<button class="tb ${it.k === "r" ? "round" : ""} ${b ? (isOther(b) ? "taken" : b.status) : tk ? "taken" : ""} ${b && ui.move && ui.move.id === b.id ? "moving" : ""}" style="${pos}" data-table="${it.id}"${b ? ` data-bid="${esc(b.id)}"` : ""} aria-label="Bord ${it.id}${b ? ", " + esc(b.name) : tk ? ", solgt" : ", ledigt"}"><b>${it.id}</b><small>${b && !isOther(b) && String(b.table) !== String(it.id) ? "🔗 " + esc(b.table) : b && !isOther(b) ? esc(shortName(b.name)) : (tk || b) && ns && ns.price ? "Solgt " + kShort(ns.price) : tk || b ? "Solgt" : esc(it.cap)}</small></button>`;
   }).join("");
   return top + `<div class="areabar"><div class="nav"><button data-area="-1" aria-label="Forrige område">‹</button><span class="nm">${esc(A.name)} (${ui.area + 1}/${AREAS.length})</span><button data-area="1" aria-label="Næste område">›</button></div>
     <div class="counts num"><span class="c-green" title="Booket">${cnt("booket")}</span><span class="c-blue" title="Kom">${cnt("kom")}</span><span class="c-red" title="Udeblev">${cnt("udeblev")}</span></div></div>
@@ -1251,7 +1271,7 @@ function vNight() {
     <p class="maptip">Tryk på et bord for at booke det. Hold fingeren på et bord for at flytte det. Bordeaux = booket, grøn = kom, rød = udeblev.</p>`;
 }
 const isHiveClub = (c) => /^\s*hive\b/i.test(c || "");
-const hiveAt = (date, table) => S.bookings.find((b) => isHiveClub(b.club) && b.date === date && String(b.table) === String(table) && active(b));
+const hiveAt = (date, table) => S.bookings.find((b) => isHiveClub(b.club) && b.date === date && onTable(b, table) && active(b));
 function vHive() {
   const date = ui.hiveDate ||= nextNight(), A = HIVE;
   const bs = S.bookings.filter((b) => isHiveClub(b.club) && b.date === date).sort((a, b) => num(a.table) - num(b.table));
@@ -1260,7 +1280,7 @@ function vHive() {
     if (it.k === "h") return `<div class="hatch" style="${pos}">${it.label || ""}</div>`;
     if (it.k === "b") return `<div class="blk ${it.v ? "v" : ""}" style="${pos}"><span>${esc(it.label)}</span></div>`;
     const b = hiveAt(date, it.id), tk = !b && takenAt(date, "Hive", it.id, true);
-    return `<button class="tb ${it.k === "r" ? "round" : ""} ${b ? (isOther(b) ? "taken" : b.status) : tk ? "taken" : ""} ${b && ui.move && ui.move.id === b.id ? "moving" : ""}" style="${pos}" data-hive="${it.id}"${b ? ` data-bid="${esc(b.id)}"` : ""} aria-label="Hive bord ${it.id}${b ? ", " + esc(b.name) : tk ? ", solgt" : ", ledigt"}"><b>${it.id}</b><small>${b && !isOther(b) ? esc(shortName(b.name)) : tk || b ? "Solgt" : esc(it.cap)}</small></button>`;
+    return `<button class="tb ${it.k === "r" ? "round" : ""} ${b ? (isOther(b) ? "taken" : b.status) : tk ? "taken" : ""} ${b && ui.move && ui.move.id === b.id ? "moving" : ""}" style="${pos}" data-hive="${it.id}"${b ? ` data-bid="${esc(b.id)}"` : ""} aria-label="Hive bord ${it.id}${b ? ", " + esc(b.name) : tk ? ", solgt" : ", ledigt"}"><b>${it.id}</b><small>${b && !isOther(b) && String(b.table) !== String(it.id) ? "🔗 " + esc(b.table) : b && !isOther(b) ? esc(shortName(b.name)) : tk || b ? "Solgt" : esc(it.cap)}</small></button>`;
   }).join("");
   const exp = bs.filter(active).reduce((a, b) => a + num(b.expected), 0);
   return `${clubSeg()}
@@ -1355,7 +1375,7 @@ function vHome() {
   const msg = isCrew() ? inboxUnread()[0] : null;
   const cNew = isBoss() ? crewNew() : [];
   const crewBox = cNew.length ? `<section class="msgc"><div class="l">Nyt fra dit team · ${cNew.length} ${cNew.length === 1 ? "bord" : "borde"}</div>
-    <div class="list" style="margin:8px 0 10px">${cNew.slice(0, 6).map((b) => `<button class="row" data-gomap="${esc(b.id)}"><span class="tag num ${b.status}">${esc(b.table || "?")}</span><span class="mid"><span class="t">${esc(b.club || "Sø")} · ${esc(dayLabel(b.date))}</span><span class="s">${esc([first(crewName(ownerOf(b))), b.name, num(b.guests) ? num(b.guests) + " pers." : ""].filter(Boolean).join(" · "))}</span></span><span class="right num">${kr(b.expected)}</span></button>`).join("")}</div>
+    <div class="list" style="margin:8px 0 10px">${cNew.slice(0, 6).map((b) => `<button class="row" data-gomap="${esc(b.id)}"><span class="tag num ${b.status}">${esc(tbl(b))}</span><span class="mid"><span class="t">${esc(b.club || "Sø")} · ${esc(dayLabel(b.date))}</span><span class="s">${esc([first(crewName(ownerOf(b))), b.name, num(b.guests) ? num(b.guests) + " pers." : ""].filter(Boolean).join(" · "))}</span></span><span class="right num">${kr(b.expected)}</span></button>`).join("")}</div>
     <button data-act="crewseen">Set ✓</button>${cNew.length > 6 ? ` <button data-tab-go="crew">Se alle ${cNew.length}</button>` : ""}</section>` : "";
   if ((isCrew() || (isBoss() && (store.crew || []).length)) && !ui.pushNow) pushState().then((st) => { ui.pushNow = st; if (ui.tab === "home" && st !== "til") render(); });
   const pushAsk = (isCrew() || (isBoss() && (store.crew || []).length)) && ui.pushNow && ui.pushNow !== "til" && ui.pushNow !== "nej"
@@ -1395,9 +1415,9 @@ const svgI = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 function hiveTabs(on) { return `<div class="hseg"><button data-tab-go="hive" aria-pressed="${on === "hive"}">Bordkort</button><button data-tab-go="hivesalg" aria-pressed="${on === "hivesalg"}">${isCrew() ? "Salg" : "Salg og provision"}</button></div>`; }
 function nextNight() { let x = todayISO(); for (let i = 0; i < 7; i++) { if (NIGHT_DAYS().includes(d(x).getDay())) return x; x = addDays(x, 1); } return todayISO(); }
 function bookingRow(b) {
-  if (isOther(b)) return `<button class="row" data-booking="${esc(b.id)}"><span class="tag num" style="opacity:.6">${esc(b.table || "?")}</span><span class="mid"><span class="t">Solgt</span><span class="s">Af en anden promoter${b.club ? " · " + esc(b.club) + ", " + esc(dayLabel(b.date)) : ""}</span></span><span class="right">🔒</span></button>`;
+  if (isOther(b)) return `<button class="row" data-booking="${esc(b.id)}"><span class="tag num" style="opacity:.6">${esc(tbl(b))}</span><span class="mid"><span class="t">Solgt</span><span class="s">Af en anden promoter${b.club ? " · " + esc(b.club) + ", " + esc(dayLabel(b.date)) : ""}</span></span><span class="right">🔒</span></button>`;
   const sub = [!mine(b) ? "af " + first2(memberName(ownerOf(b))) : "", b.club ? b.club + ", " + dayLabel(b.date) : b.area !== "Andet" ? b.area : "", num(b.guests) ? num(b.guests) + " gæster" : "", b.arrival ? "kl. " + b.arrival : "", b.phone || ""].filter(Boolean).join(" · ");
-  return `<button class="row" data-booking="${esc(b.id)}"><span class="tag num ${b.status}">${esc(b.table || "?")}</span>
+  return `<button class="row" data-booking="${esc(b.id)}"><span class="tag num ${b.status}">${esc(tbl(b))}</span>
     <span class="mid"><span class="t">${esc(b.name || "Uden navn")}</span><span class="s">${esc(sub)}</span></span>
     <span class="right num">${b.status === "kom" && num(b.spent) ? kr(b.spent) : kr(b.expected)}<small>${b.status === "kom" && num(b.spent) ? (num(b.expected) && extra(b) > 0 ? "+" + kr(extra(b)) + " merspend" : "solgt") : STATUS[b.status]}</small></span></button>`;
 }
@@ -1490,7 +1510,7 @@ function periodTables(m) {
   return `<div class="fchips">${TFILT.filter(([k]) => k === "alle" || counts[k]).map(([k, l]) => `<button class="fchip" data-tf="${k}" aria-pressed="${f === k}">${l} <span class="num">${counts[k]}</span></button>`).join("")}</div>
   <div class="list">${rows.map((b) => {
     const sp = num(b.spent), mer = sp - num(b.expected), wait = tFilter(b, "mangler");
-    return `<button class="row" data-booking="${esc(b.id)}"><span class="tag num ${b.status}">${esc(b.table || "?")}</span>
+    return `<button class="row" data-booking="${esc(b.id)}"><span class="tag num ${b.status}">${esc(tbl(b))}</span>
       <span class="mid"><span class="t">${esc(b.name || "Uden navn")}</span><span class="s">${dayLabel(b.date)} · pris ${kr(b.expected)}</span></span>
       <span class="right num">${sp ? kr(sp) : wait ? '<span class="pill">Skriv tal</span>' : STATUS[b.status]}<small ${sp && mer > 0 ? 'style="color:var(--green)"' : ""}>${sp ? (mer > 0 ? "+" + kr(mer) + " mer" : "kun minimum") : ""}</small></span></button>`;
   }).join("")}</div>`;
@@ -1544,7 +1564,7 @@ function vHiveSales() {
 }
 /* All time: alt du har solgt, Søpavillonen og Hive hver for sig og samlet */
 /* alle dine borde (Sø + Hive) med datoer, nyeste først */
-const solgtRow = (b) => `<button class="row" data-booking="${esc(b.id)}"><span class="tag num ${b.status}">${esc(b.table || "?")}</span><span class="mid"><span class="t">${esc(b.name || "Uden navn")}</span><span class="s">${esc(dayLabel(b.date))} · ${esc(b.club || "Sø")}${num(b.guests) ? " · " + num(b.guests) + " pers." : ""}</span></span><span class="right num">${kr(sold_(b) || b.expected)}<small>${sold_(b) ? (extra(b) > 0 && num(b.expected) ? "+" + kr(extra(b)) : "solgt") : STATUS[b.status]}</small></span></button>`;
+const solgtRow = (b) => `<button class="row" data-booking="${esc(b.id)}"><span class="tag num ${b.status}">${esc(tbl(b))}</span><span class="mid"><span class="t">${esc(b.name || "Uden navn")}</span><span class="s">${esc(dayLabel(b.date))} · ${esc(b.club || "Sø")}${num(b.guests) ? " · " + num(b.guests) + " pers." : ""}</span></span><span class="right num">${kr(sold_(b) || b.expected)}<small>${sold_(b) ? (extra(b) > 0 && num(b.expected) ? "+" + kr(extra(b)) : "solgt") : STATUS[b.status]}</small></span></button>`;
 function vSolgte() {
   const f = ui.sfilter || "alle", today = todayISO();
   const all = myBookings().filter((b) => b.date && b.status !== "aflyst" && b.status !== "udeblev")
@@ -1845,7 +1865,7 @@ function notifyBoss(b, what) {
   notifyTimers[b.id] = setTimeout(async () => {
     const me = profile().name || meNyx() || "Din underpromoter";
     const verb = what === "ny" ? "bookede" : what === "slet" ? "slettede" : num(b.spent) ? "skrev tal på" : "rettede";
-    const body = [b.club || b.area, "bord " + (b.table || "?"), b.date ? dayLabel(b.date) : "", b.name, num(b.spent) ? "brugt " + kr(b.spent) : num(b.expected) ? kr(b.expected) : ""].filter(Boolean).join(" · ");
+    const body = [b.club || b.area, "bord " + tbl(b), b.date ? dayLabel(b.date) : "", b.name, num(b.spent) ? "brugt " + kr(b.spent) : num(b.expected) ? kr(b.expected) : ""].filter(Boolean).join(" · ");
     try {
       const { data } = await store.sb.auth.getSession();
       await fetch("/api/notify", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session?.access_token || "") }, body: JSON.stringify({ title: `${first(me)} ${verb} et bord`, body }) });
@@ -1971,7 +1991,7 @@ function teamHome(today) {
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-end">
         <div><div class="sub">Solgt i alt</div><div class="big" style="font-size:30px;color:var(--green)">${kr(soldAll)}</div><div class="sub">${nBorde(cameN)} kom</div></div>
         <div style="text-align:right"><div class="sub">Kommende</div><div class="big" style="font-size:30px">${up.length}</div><div class="sub">${upExp ? "for " + kr(upExp) : nBorde(up.length)}</div></div></div>
-      ${up.length ? `<div class="list">${shown.map((b) => `<button class="row" data-gomap="${esc(b.id)}"><span class="tag num ${b.status}">${esc(b.table || "?")}</span><span class="mid"><span class="t">${esc(b.club || "Sø")} · ${esc(dayLabel(b.date))}</span><span class="s">${esc([b.name, num(b.guests) ? num(b.guests) + " pers." : ""].filter(Boolean).join(" · ")) || "&nbsp;"}</span></span><span class="right num">${kr(b.expected)}</span></button>`).join("")}</div>
+      ${up.length ? `<div class="list">${shown.map((b) => `<button class="row" data-gomap="${esc(b.id)}"><span class="tag num ${b.status}">${esc(tbl(b))}</span><span class="mid"><span class="t">${esc(b.club || "Sø")} · ${esc(dayLabel(b.date))}</span><span class="s">${esc([b.name, num(b.guests) ? num(b.guests) + " pers." : ""].filter(Boolean).join(" · ")) || "&nbsp;"}</span></span><span class="right num">${kr(b.expected)}</span></button>`).join("")}</div>
       ${up.length > 5 ? `<button class="btn" data-teamopen="${esc(c.id)}">${open ? "Vis færre" : "Vis alle " + up.length + " kommende borde"}</button>` : ""}` : `<p class="note" style="margin:0">Ingen kommende borde.</p>`}
     </section>`;
   }).join("");
@@ -2003,7 +2023,7 @@ function toNyxSection() {
       <span class="ctodo ${todo ? "" : "ok"}">${todo ? todo + " mangler i Nyx" : "✓ Alt er i Nyx"}</span></div>
       <div class="cchips">${chips.map((x) => `<span>${esc(x)}</span>`).join("")}</div>
       ${bs.length ? `<div class="nyxh" style="margin-top:6px"><b>Borde · ${bs.length}</b>${bs.length > 1 ? `<button class="btn teal" data-cpy="${cp("Borde – " + head + "\n" + bs.map(nyxLine).join("\n"))}">Kopiér alle</button>` : ""}</div>
-      <div class="list">${bs.map((b) => `<div class="crow${b.nyx ? " done" : ""}"><button class="row" data-cpy="${cp(nyxLine(b))}"><span class="tag num ${b.nyx ? "kom" : "booket"}">${esc(b.table || "?")}</span><span class="mid"><span class="t">${esc(b.name || "Uden navn")}</span><span class="s">${esc([b.area, b.guests ? b.guests + " pers" : "", num(b.expected) ? kr(b.expected) : "", b.arrival, b.phone].filter(Boolean).join(" · "))}</span></span><span class="right" style="font-size:12px;font-weight:700;color:var(--teal)">Kopiér</span></button>
+      <div class="list">${bs.map((b) => `<div class="crow${b.nyx ? " done" : ""}"><button class="row" data-cpy="${cp(nyxLine(b))}"><span class="tag num ${b.nyx ? "kom" : "booket"}">${esc(tbl(b))}</span><span class="mid"><span class="t">${esc(b.name || "Uden navn")}</span><span class="s">${esc([b.area, b.guests ? b.guests + " pers" : "", num(b.expected) ? kr(b.expected) : "", b.arrival, b.phone].filter(Boolean).join(" · "))}</span></span><span class="right" style="font-size:12px;font-weight:700;color:var(--teal)">Kopiér</span></button>
         <button class="cbtn" data-nyxdone="${esc(b.id)}" aria-label="Lagt i Nyx" title="Lagt i Nyx" style="${b.nyx ? "background:var(--green);color:var(--green-ink);border-color:var(--green)" : ""}">✓</button></div>`).join("")}</div>` : ""}
       ${glBox(norm, "Gæsteliste", "teal")}${glBox(vip, "★ VIP", "vip")}
     </section>`;
@@ -2225,7 +2245,7 @@ const v = (f, id) => f.querySelector("#" + id).value.trim();
 function nextTodo() { return myBookings().filter((b) => ((b.date <= todayISO() && b.status === "kom" && !num(b.spent)) || (b.date < todayISO() && b.status === "booket")) && !(ui.todoDone && ui.todoDone.has(b.id))).sort((a, b) => a.date.localeCompare(b.date))[0]; }
 function otherSheet(b) {
   const where = b.club ? b.club : b.area;
-  openSheet(`<h3>Bord ${esc(b.table || "?")} er solgt</h3><p class="sh">${esc(where)} · ${esc(dayLabel(b.date))}</p>
+  openSheet(`<h3>Bord ${esc(tbl(b))} er solgt</h3><p class="sh">${esc(where)} · ${esc(dayLabel(b.date))}</p>
     <form class="form">${(() => { const n = !b.club && nyxSoldAt(b.date, b.area, b.table); return n ? nyxSoldBox(n) : ""; })()}
     <p class="full note" style="margin:0">Solgt af en anden promoter i Nyx. Bordet er låst, så ${esc((store.crew || []).map((c) => first(c.name)).join(" og ") || "dit team")} ikke kan sælge det. Det tæller ikke med i dit salg.</p>
     <div class="full btns"><button type="button" class="btn danger" data-unsold>Ikke solgt alligevel</button><button type="button" class="btn" data-close>Luk</button></div>
@@ -2239,7 +2259,7 @@ function bookingSheet(b) {
   const exists = S.bookings.some((x) => x.id === b.id);
   const names = [...new Set(myBookings().map((x) => x.name).filter(Boolean))];
   const free = b.area === "Andet", other = b.club != null;
-  const f = openSheet(`<h3>${other ? "Bord" + (b.table ? " " + esc(b.table) : "") + " på " + esc(b.club || "anden klub") : free ? "Bord" : esc(b.area) + ", bord " + esc(b.table)}</h3><p class="sh">${other ? "Booking uden for " + HOME : dayLabel(b.date) + " · " + esc(eventFor(b.date).name)}${!mine(b) ? " · delt af " + esc(memberName(ownerOf(b))) : ""}</p>
+  const f = openSheet(`<h3>${other ? "Bord" + (b.table ? " " + esc(b.table) : "") + " på " + esc(b.club || "anden klub") : free ? "Bord" : esc(b.area) + ", bord " + esc(tbl(b))}</h3><p class="sh">${other ? "Booking uden for " + HOME : dayLabel(b.date) + " · " + esc(eventFor(b.date).name)}${!mine(b) ? " · delt af " + esc(memberName(ownerOf(b))) : ""}</p>
   <form class="form">
     ${(() => { const n = !free && !other && nyxSoldAt(b.date, b.area, b.table); return n ? nyxSoldBox(n) : ""; })()}
     ${!exists && !free ? `<button type="button" class="btn teal full" data-quicksold style="padding:14px;font-size:17px">✓ Solgt</button>
@@ -2261,7 +2281,7 @@ function bookingSheet(b) {
       <label class="f">Brugt i alt (kr.)<input id="b-spent" inputmode="numeric" data-money value="${fmtIn(b.spent)}" placeholder="Ikke skrevet"></label>
       <button type="button" class="btn" data-minonly>Kun minimum</button><small class="mer" id="b-mer"></small></div>
     <label class="f full">Noter<textarea id="b-notes" placeholder="Fx flasker, fødselsdag">${esc(b.notes)}</textarea></label>
-    ${exists && (isHiveClub(b.club) || (!b.club && !free)) ? `<button type="button" class="btn full" data-movebtn>⇄ Flyt til et andet bord</button>` : ""}
+    ${exists && (isHiveClub(b.club) || (!b.club && !free)) ? `<button type="button" class="btn full" data-movebtn>⇄ Flyt til et andet bord</button><button type="button" class="btn full" data-linkbtn>🔗 ${(b.link || []).length ? "Bord " + esc(tbl(b)) + " · ret sammenkobling" : "Sæt sammen med andre borde"}</button>` : ""}
     ${store.team && mine(b) ? `<label class="share full"><input type="checkbox" id="b-share" ${b.shared ?? !!b.club ? "checked" : ""}><span><b>Del med holdet</b><br><small>${esc(store.team.name)} kan se bordet og skrive merspend ind</small></span></label>` : ""}
     <div class="full btns">${exists && mine(b) ? `<button type="button" class="btn danger" data-del>Slet</button>` : `<button type="button" class="btn" data-close>Annullér</button>`}<button class="btn teal" type="submit">Gem</button></div>
   </form>`, (f) => {
@@ -2293,6 +2313,7 @@ function bookingSheet(b) {
     if (e.target.id === "b-spent" || e.target.id === "b-expected") { const sp = num(v(f, "b-spent")); $("b-extra").value = sp > ex ? fmtIn(sp - ex) : sp ? "0" : ""; }
     merHint();
   });
+  const lk = f.querySelector("[data-linkbtn]"); if (lk) lk.addEventListener("click", () => { close(); setTimeout(() => startMove(S.bookings.find((x) => x.id === b.id), true), 240); });
   const mv = f.querySelector("[data-movebtn]"); if (mv) mv.addEventListener("click", () => { close(); setTimeout(() => startMove(S.bookings.find((x) => x.id === b.id)), 240); });
   f.querySelector("[data-minonly]").addEventListener("click", () => { $("b-spent").value = fmtIn(v(f, "b-expected")); $("b-extra").value = "0"; merHint(); });
   merHint();
@@ -2611,6 +2632,7 @@ view.addEventListener("click", (e) => {
   if ((x = t("[data-nday]"))) { ui.date = stepNight(ui.date, Number(x.dataset.nday)); return render(); }
   if ((x = t("[data-hday]"))) { ui.hiveDate = addDays(ui.hiveDate, Number(x.dataset.hday)); return render(); }
   if (t("[data-movecancel]")) { ui.move = null; return render(); }
+  if (t("[data-movelink]")) { if (ui.move) ui.move.link = true; return render(); }
   if (ui.move && (x = t("[data-table]"))) return finishMove(AREAS[ui.area].name, x.dataset.table);
   if (ui.move && (x = t("[data-hive]"))) return finishMove("Hive", x.dataset.hive);
   if ((x = t("[data-table]"))) { const A = AREAS[ui.area]; return bookingSheet(bookingAt(ui.date, A.name, x.dataset.table) || newBooking(ui.date, A.name, x.dataset.table)); }
