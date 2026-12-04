@@ -200,6 +200,8 @@ html:has(.scrim),body:has(.scrim){overflow:hidden}
 label.f input[type=date],label.f input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-height:44px;max-width:100%;text-align:left}
 label.f input::-webkit-date-and-time-value{text-align:left;margin:0}
 .status{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#view a.row,.sheet a.btn{color:inherit;text-decoration:none}#view a.row .t{color:var(--fg)}.row .s.wrap{white-space:normal;overflow:visible;text-overflow:clip}
+.status.lst{grid-template-columns:repeat(5,1fr)}.status.lst button{font-size:11px;padding:9px 2px}.status.lst button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .status button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 0;font-size:13px;font-weight:700;color:var(--muted)}
 .status button[aria-pressed="true"].booket{background:var(--teal);color:var(--green-ink);border-color:var(--teal)}
 .status button[aria-pressed="true"].kom{background:var(--blue);color:var(--blue-ink);border-color:var(--blue)}
@@ -545,6 +547,7 @@ button:active,.ev:active,.kpi:active,.qa:active,.hero:active,a.cbtn:active{trans
     <div class="nav-label">Mere</div>
     <button data-tab="beskeder" class="crew-only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Beskeder</button>
     <button data-tab="crew" class="boss-only" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg>Underpromotere</button>
+    <button data-tab="leads" class="boss-only" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3"/></svg>Find kunder</button>
     <button data-tab="events"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Alle aftener</button>
     <button data-tab="moon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg>Menu til kunder</button>
     <button data-tab="kunder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Bedste kunder</button>
@@ -781,6 +784,7 @@ const store = {
     await step("hold", () => this.loadTeam());
     await step("rolle", () => this.loadRole());
     await step("optaget", () => this.loadTaken());
+    if (canLeads()) loadReqs().then(() => { if (S.ready) render(); });
     this.inbox = inbox;
     if (!inbox && this.boss) { this.inbox = { msgs: [], seen: Date.now() }; this.sb.from("nyx_docs").upsert({ owner: this.uid, col: "inbox", id: "main", data: this.inbox, updated_at: new Date().toISOString() }).then(() => {}, () => {}); }
     const before = S.ready ? new Set(S.bookings.map((b) => b.id)) : null;
@@ -952,7 +956,7 @@ function showNewPassword() {
   });
 }
 /* opstart: hvis noget hænger eller fejler, vis hvad der skete og giv en vej videre i stedet for "Henter…" for evigt */
-const APP_VER = "4/12-c";
+const APP_VER = "5/12-a";
 let bootStepV = "starter";
 const setBoot = (t) => { bootStepV = t; const el = document.getElementById("bootStep"); if (el) el.textContent = "(" + t + " · " + APP_VER + ")"; };
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + " svarer ikke")), ms))]);
@@ -1079,6 +1083,7 @@ function renderInner() {
   { const cn = document.getElementById("clubName"); if (cn) cn.textContent = ui.club === "hive" ? "Hive" : "Søpavillonen"; }
   const cur = ["night", "hive", "borde"].includes(ui.tab) ? "borde" : ui.tab === "hivesalg" ? "stats" : MORE_TABS.includes(ui.tab) ? "mere" : ui.tab;
   { const cb = document.querySelector('.snav [data-tab="crew"]'); if (cb) cb.hidden = !(isBoss() && store.crewOk); }
+  { const lb = document.querySelector('.snav [data-tab="leads"]'); if (lb) lb.hidden = !canLeads(); }
   document.body.classList.toggle("crew", isCrew());
   document.querySelectorAll("nav.tabs [data-tab], .snav [data-tab]").forEach((b) => b.setAttribute("aria-current", (b.closest(".snav") ? b.dataset.tab === (ui.tab === "night" || ui.tab === "hive" ? "borde" : ui.tab === "hivesalg" ? "stats" : ui.tab) : b.dataset.tab === cur) ? "page" : "false"));
   { const md = document.getElementById("moreDot"); if (md) md.hidden = !(isCrew() && inboxUnread().length); }
@@ -1090,7 +1095,7 @@ function renderInner() {
   const y = window.scrollY;
   badge();
   let html;
-  try { const V = { home: vHome, hivesalg: vHiveSales, hive: vHive, events: vEvents, borde: vNight, night: vNight, stats: vStats, noter: vNoter, kunder: vKunder, crew: vCrew, liste: vListe, moon: vMoon, mere: vMore, opfolg: vFollow, beskeder: vInbox, hiveloen: vHiveLoen, solgte: vSolgte };
+  try { const V = { home: vHome, hivesalg: vHiveSales, hive: vHive, events: vEvents, borde: vNight, night: vNight, stats: vStats, noter: vNoter, kunder: vKunder, crew: vCrew, liste: vListe, moon: vMoon, mere: vMore, opfolg: vFollow, beskeder: vInbox, hiveloen: vHiveLoen, solgte: vSolgte, leads: vLeads };
     html = (V[ui.tab] || vHome)();
   } catch (e) {
     console.error(e);
@@ -1105,7 +1110,7 @@ function renderInner() {
   if (ui.keepScroll) window.scrollTo(0, y);
   ui.keepScroll = true;
 }
-const MORE_TABS = ["solgte", "mere", "crew", "events", "moon", "kunder", "noter", "beskeder", "hiveloen"];
+const MORE_TABS = ["solgte", "mere", "crew", "events", "moon", "kunder", "noter", "beskeder", "hiveloen", "leads"];
 const go = (tab, extra = {}) => { Object.assign(ui, extra, { tab }); ui.keepScroll = false; render(); window.scrollTo(0, 0); };
 
 /* ---------- events ---------- */
@@ -1372,6 +1377,7 @@ function vHome() {
   if (bd.length) todo.push(`<button class="row todo-row" data-tab-go="opfolg"><span class="bub gold">🎂</span><span class="mid"><span class="t">${esc(bd[0].name)} fylder ${bd[0].age}</span><span class="s">${bd[0].days === 0 ? "I dag" : "Om " + bd[0].days + " dage"}${bd.length > 1 ? " · og " + (bd.length - 1) + " mere" : ""}</span></span><span class="right">›</span></button>`);
   const tot = so.sold + hv.sold, totB = so.came.length + hv.came.length;
   if (isBoss()) { const nyx = crewTodo(); if (nyx) todo.unshift(`<button class="row todo-row" data-tab-go="crew"><span class="bub">${nyx}</span><span class="mid"><span class="t">Fra dit team til Nyx</span><span class="s">Borde og navne der skal skrives ind</span></span><span class="right">›</span></button>`); }
+  if (canLeads() && reqsNew().length) { const rq = reqsNew(); todo.unshift(`<button class="row todo-row" data-tab-go="leads" data-fseg="henv"><span class="bub gold">${rq.length}</span><span class="mid"><span class="t">${rq.length === 1 ? "Ny henvendelse" : rq.length + " nye henvendelser"} fra din booking-side</span><span class="s">${esc([rq[0].data && rq[0].data.name, rq[0].data && rq[0].data.club, rq[0].data && rq[0].data.guests ? rq[0].data.guests + " pers." : ""].filter(Boolean).join(" · "))}</span></span><span class="right">›</span></button>`); }
   const msg = isCrew() ? inboxUnread()[0] : null;
   const cNew = isBoss() ? crewNew() : [];
   const crewBox = cNew.length ? `<section class="msgc"><div class="l">Nyt fra dit team · ${cNew.length} ${cNew.length === 1 ? "bord" : "borde"}</div>
@@ -1681,6 +1687,339 @@ function prePlus(key) {
   safe(store.put("notes", { ...n, pre: num(n.pre) + 1, lastPre: todayISO(), type: n.type === "bord" ? "begge" : n.type || "pre" }), c.name + " +1 på pre");
 }
 
+/* ---------- find kunder: partnere, henvendelser fra booking-siden og hvor kunderne kommer fra ----------
+   Kun for Niels (ikke underpromotere eller andre på holdet). Partnere gemmes som notes kind "lead" (låst til ejeren). */
+const canLeads = () => isBoss() && isNiels();
+const LEAD_TYPES = { hotel: "Hotel", gruppe: "Polterabend og grupper", platform: "Bookingsider og bureauer", firma: "Firmaer", restaurant: "Restauranter", netvaerk: "Netværk og expats", andet: "Andet" };
+const LEAD_ST = { ny: "Ikke skrevet", skrevet: "Skrevet til", svar: "Har svaret", aftale: "Aftale", nej: "Nej tak" };
+const LEAD_ST_TAG = { ny: "", skrevet: "booket", svar: "kom", aftale: "kom", nej: "aflyst" };
+/* fundet 4/12-2026 på hotellernes og firmaernes egne sider */
+const LEAD_SEED = [
+  { id: "l-manon", name: "Manon Les Suites", type: "hotel", clubs: "Sø · Hive", prio: 1, where: "Gyldenløvesgade 19, samme gade som Søpavillonen", email: "manon@guldsmedenhotels.com", phone: "+45 45 70 00 15", web: "https://guldsmedenhotels.com/manon-les-suites/", why: "Nabo til Søpavillonen. Gæsterne går hjem på to minutter. Start her, og tilbyd at komme forbi med kort til receptionen." },
+  { id: "l-kongarthur", name: "Hotel Kong Arthur", type: "hotel", clubs: "Sø · Hive", prio: 1, where: "Nørre Søgade 11, ved søerne", email: "reception@kongarthur.dk", phone: "+45 33 45 77 20", web: "https://arthurhotels.com/hotel-kong-arthur/", why: "Ligger få minutter fra Søpavillonen. Receptionen har døgnåbent, så spørg efter receptionschefen." },
+  { id: "l-sanders", name: "Hotel Sanders", type: "hotel", clubs: "Sø · Hive", prio: 1, where: "Ved Kongens Nytorv", email: "reception@hotelsanders.com", phone: "+45 46 40 00 40", web: "https://hotelsanders.com/concierge/", why: "Lille luksushotel med en købestærk, international kundekreds. Concierge-mailen går til receptionen." },
+  { id: "l-nimb", name: "Nimb Hotel", type: "hotel", clubs: "Sø · Hive", prio: 1, where: "Tivoli, Bernstorffsgade", email: "concierge@nimb.dk", phone: "+45 88 70 00 00", web: "https://www.nimb.dk/en/hotel/services", why: "Luksushotel med egen concierge, der anbefaler steder til gæsterne hver aften." },
+  { id: "l-villa", name: "Villa Copenhagen", type: "hotel", clubs: "Sø · Hive", prio: 1, where: "Tietgensgade 37, ved Hovedbanegården", email: "concierge@villacph.com", phone: "+45 78 73 00 00", web: "https://villacopenhagen.com/concierge-service", why: "Concierge har en \"curate my experience\"-service. Bed om at komme på deres liste over natteliv." },
+  { id: "l-radisson", name: "Radisson Collection Royal Hotel", type: "hotel", clubs: "Sø", prio: 2, where: "Ved Hovedbanegården", email: "concierge.copenhagen@radissoncollection.com", phone: "+45 33 42 60 91", web: "https://www.radissonhotels.com/en-us/hotels/radisson-collection-copenhagen/contact", why: "Stort hotel med mange forretningsrejsende (ældre og købestærke), især når der er kongres i Bella Center." },
+  { id: "l-dangleterre", name: "Hotel d'Angleterre", type: "hotel", clubs: "Sø", prio: 2, where: "Kongens Nytorv 34", phone: "+45 33 12 00 95", web: "https://www.dangleterre.com", why: "Byens mest kendte luksushotel. Ingen offentlig mail: ring og spørg efter concierge, eller kig forbi." },
+  { id: "l-axel", name: "Axel Guldsmeden", type: "hotel", clubs: "Hive · Moon", prio: 3, where: "Vesterbro", email: "axel@guldsmedenhotels.com", phone: "+45 33 31 32 66", web: "https://guldsmedenhotels.com/contact-guldsmeden-hotels/", why: "Samme kæde som Manon. Nævn Manon, hvis det går godt der." },
+  { id: "l-bryggen", name: "Bryggen Guldsmeden", type: "hotel", clubs: "Hive · Moon", prio: 3, where: "Islands Brygge", email: "bryggen@guldsmedenhotels.com", phone: "+45 32 22 15 00", web: "https://guldsmedenhotels.com/contact-guldsmeden-hotels/", why: "Samme kæde som Manon." },
+  { id: "l-babette", name: "Babette Guldsmeden", type: "hotel", clubs: "Hive · Moon", prio: 3, where: "Ved Kastellet", email: "babette@guldsmedenhotels.com", phone: "+45 33 14 15 00", web: "https://guldsmedenhotels.com/contact-guldsmeden-hotels/", why: "Samme kæde som Manon." },
+  { id: "l-66", name: "66 Guldsmeden", type: "hotel", clubs: "Hive · Moon", prio: 3, where: "Vesterbro", email: "66@guldsmedenhotels.com", phone: "+45 33 22 15 00", web: "https://guldsmedenhotels.com/contact-guldsmeden-hotels/", why: "Samme kæde som Manon." },
+  { id: "l-clubbable", name: "Clubbable", type: "platform", clubs: "Sø · Hive", prio: 1, web: "https://www.clubbable.com/ApplyForPromoterAccess", why: "Har allerede en side for Søpavillonen (borde fra 8.000 kr.), og turister booker via deres app. Ansøg om promoter-adgang, så forespørgslerne kommer til dig." },
+  { id: "l-clubbookers", name: "Clubbookers", type: "platform", clubs: "Sø · Hive", prio: 1, email: "concierge@clubbookers.com", wa: "+1 347 759 6146", web: "https://clubbookers.com/copenhagen-night-clubs", why: "Global VIP-concierge, der sælger natklubborde i København til turister. Lige nu viser de kun Arch og Chateau Motel. Tilbyd dig som deres kontakt til Sø og Hive." },
+  { id: "l-pissup", name: "Pissup Tours", type: "platform", clubs: "Hive · Moon", prio: 2, phone: "+44 20 7060 7060", web: "https://pissup.com/copenhagen-stag-do", why: "Britisk polterabend-bureau, der sælger \"VIP Nightclub – Table & Drinks\" i København. Tilbyd at levere bordene." },
+  { id: "l-quint", name: "Quintessentially Nordic", type: "platform", clubs: "Sø", prio: 3, web: "https://quintessentially.com/quintessentially-nordic", why: "Luksus-concierge for velhavende medlemmer i Norden. Skriv via formularen og spørg efter deres partneransvarlige." },
+  { id: "l-paintball", name: "Paintball Arena", type: "gruppe", clubs: "Hive · Moon", prio: 1, where: "Refshalevej 177A", email: "info@paintballarena.dk", phone: "+45 32 95 35 35", web: "https://paintballarena.dk/en/bachelor-party/", why: "Sælger polterabend og drengeture og skriver selv \"end the night with a party\". Bliv deres faste natklub." },
+  { id: "l-dgi", name: "DGI Byen (polterabend)", type: "gruppe", clubs: "Hive · Moon", prio: 2, where: "Ved Hovedbanegården", phone: "+45 33 29 80 00", web: "https://www.dgibyen.dk/en/group-activities/staghen-party", why: "Laver polterabend for grupper midt i byen. Foreslå en samlet pakke: aktivitet om dagen og bord om natten." },
+  { id: "l-quizboxing", name: "Quiz Boxing", type: "gruppe", clubs: "Hive · Moon", prio: 3, web: "https://quizboxing.dk/en/", why: "Populær polterabend-aktivitet tæt på metroen." },
+  { id: "l-downtown", name: "Copenhagen Downtown Hostel", type: "gruppe", clubs: "Hive · Moon", prio: 3, web: "https://www.famoushostels.com/experience/copenhagen-pub-crawl/", why: "Ugentlig pub crawl for unge turister. Mest til Moon og Hive, ikke Sø 23+." },
+  { id: "l-internations", name: "InterNations Copenhagen", type: "netvaerk", clubs: "Sø", prio: 1, web: "https://www.internations.org/copenhagen-expats", why: "Stort netværk for udlændinge, der bor og arbejder i København, typisk 28-45 år. Perfekt til Sø 23+. Find deres lokale ambassadører og tilbyd en medlemsaften." },
+  { id: "l-meetup", name: "Copenhagen Expat Meetup", type: "netvaerk", clubs: "Sø", prio: 2, web: "https://www.meetup.com/copenhagen_expat_meetup", why: "Expat-gruppe med faste events. Skriv til arrangørerne og tilbyd et afterparty med bord." },
+];
+/* store events i byen med mange udlændinge (Bella Center, hentet 4/12-2026) */
+const CITY_EVENTS = [
+  { from: "2026-12-17", to: "2026-12-20", name: "World Fitness Finals", where: "Bella Center", tip: "Sportsfolk og publikum fra hele verden. Fredag og lørdag." },
+  { from: "2027-02-23", to: "2027-02-24", name: "World Maritime Forum", where: "Bella Center", tip: "Ledere fra shipping. Ældre og købestærke, skriv til hotellerne ugen før." },
+  { from: "2027-03-03", to: "2027-03-06", name: "ECCO-kongressen", where: "Bella Center", tip: "Omkring 8.000 læger fra hele Europa. Torsdag til lørdag." },
+  { from: "2027-03-25", to: "2027-03-28", name: "HYROX Copenhagen", where: "Bella Center", tip: "Atleter fra hele verden. Fejrer efter løbet fredag og lørdag." },
+  { from: "2027-04-20", to: "2027-04-22", name: "WindEurope", where: "Bella Center", tip: "Omkring 15.000 fra Europas vindbranche. Firmaer holder middage, skriv til dem om afterparty." },
+  { from: "2027-05-29", to: "2027-05-31", name: "Euroanaesthesia", where: "Bella Center", tip: "International lægekongres, lørdag aften er oplagt." },
+];
+const FIND_LINKS = [
+  ["Hoteller tæt på Søpavillonen", "Google Maps", "https://www.google.com/maps/search/hotel+near+Gyldenl%C3%B8vesgade+24,+K%C3%B8benhavn"],
+  ["Restauranter ved søerne", "Google Maps: dem der spiser før Sø", "https://www.google.com/maps/search/restaurant+near+Gyldenl%C3%B8vesgade+24,+K%C3%B8benhavn"],
+  ["Hoteller i Indre By", "Google Maps: tæt på Hive", "https://www.google.com/maps/search/luxury+hotel+indre+by+K%C3%B8benhavn"],
+  ["Office managers i København", "LinkedIn: dem der planlægger firmafester", "https://www.linkedin.com/search/results/people/?keywords=office%20manager%20K%C3%B8benhavn"],
+  ["Concierger i København", "LinkedIn", "https://www.linkedin.com/search/results/people/?keywords=concierge%20Copenhagen"],
+  ["Expat-grupper", "Facebook", "https://www.facebook.com/search/groups/?q=expats%20in%20copenhagen"],
+  ["#polterabend", "Instagram: grupper der planlægger", "https://www.instagram.com/explore/tags/polterabend/"],
+  ["Kommende events i Bella Center", "Messer og kongresser", "https://www.bellacenter.dk/en/visitor/future-events"],
+  ["Bliv promoter på Clubbable", "Turister booker borde her", "https://www.clubbable.com/ApplyForPromoterAccess"],
+];
+/* skabeloner: {navn} {mig} {tlf} {link} {bonus} */
+const LEAD_TPL = {
+  hotel: { lang: "en", subject: "Tables for your guests at Søpavillonen, Hive and Moon", text: `Hi {navn} team,
+
+My name is {mig} and I host the tables at Søpavillonen (Friday and Saturday, 23+, the pavilion on the Copenhagen lakes), Hive Copenhagen and Moon Thursdays.
+
+Many of your guests ask where to go out at night. I'd like to be your go-to contact: your guests get a reserved table, fast entry and a host who takes care of them all night, and you get {bonus} for every table booked through you.
+
+Guests (or you) can book here, and I confirm within the hour:
+{link}
+
+I'm happy to drop by with a few cards for the front desk. Would that work for you?
+
+Best regards,
+{mig}
+{tlf}` },
+  platform: { lang: "en", subject: "Direct table partner in Copenhagen: Søpavillonen, Hive and Moon", text: `Hi {navn},
+
+I'm {mig}, table host at Søpavillonen (Friday and Saturday, 23+), Hive Copenhagen and Moon Thursdays in Copenhagen.
+
+I can see you send clients to Copenhagen, and I'd like to be your direct contact for tables at these clubs: guaranteed tables, fast entry and a host on site all night. I can offer you {bonus} on every table.
+
+My booking page for your clients:
+{link}
+
+Could we set up a quick call this week?
+
+Best,
+{mig}
+{tlf}` },
+  gruppe: { lang: "da", subject: "Natklub til jeres polterabender og drengeture", text: `Hej {navn}
+
+Jeg hedder {mig} og er bordvært på Søpavillonen, Hive og Moon torsdag. I har mange polterabender og drengeture, og de fleste skal i byen bagefter.
+
+Jeg vil gerne være jeres faste natklub: gruppen får et reserveret bord med flasker, kommer hurtigt ind, og jeg tager mig af dem hele aftenen. I får {bonus} for hvert bord, der bliver booket via jer, eller I kan lægge det ind som en del af jeres pakke.
+
+Link til jeres kunder:
+{link}
+
+Skal vi tage en kort snak i næste uge?
+
+Mvh {mig}
+{tlf}` },
+  firma: { lang: "da", subject: "Bord til jeres julefrokost eller firmafest", text: `Hej {navn}
+
+Skal I videre efter julefrokosten eller firmafesten? Jeg er bordvært på Søpavillonen (fredag og lørdag, 23+) og kan reservere borde til hele afdelingen, så I går direkte ind og har jeres eget område resten af natten.
+
+Skriv dato og antal personer, så sender jeg et tilbud:
+{link}
+
+Mvh {mig}
+{tlf}` },
+  restaurant: { lang: "da", subject: "Samarbejde: jeres gæster videre til Søpavillonen", text: `Hej {navn}
+
+Jeg er bordvært på Søpavillonen ved søerne. Mange af jeres gæster skal videre efter middagen, og jeg vil gerne gøre det nemt for dem: de får et reserveret bord og kommer hurtigt ind, og I får {bonus} for hvert bord, der kommer via jer.
+
+Jeg kan aflevere nogle kort med QR-kode til jeres personale. Må jeg kigge forbi en dag?
+
+{link}
+
+Mvh {mig}
+{tlf}` },
+  netvaerk: { lang: "en", subject: "A members' night at Søpavillonen", text: `Hi {navn}!
+
+I'm {mig}, table host at Søpavillonen, the grown-up club night on the Copenhagen lakes (Friday and Saturday, 23+). I'd love to host a night for your members: reserved tables, fast entry and a members' price on our table packages.
+
+Could I send you an offer for one of your next events?
+{link}
+
+Best,
+{mig}
+{tlf}` },
+};
+LEAD_TPL.andet = LEAD_TPL.hotel;
+const leadSlug = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/æ/g, "ae").replace(/ø/g, "oe").replace(/å/g, "aa").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30);
+function leadList() {
+  const saved = S.notes.filter((n) => n.kind === "lead");
+  const byId = new Map(saved.map((n) => [n.id, n]));
+  const out = LEAD_SEED.map((s) => ({ ...s, status: "ny", ...(byId.get(s.id) || {}), seed: true })).filter((l) => !l.gone);
+  saved.filter((n) => !LEAD_SEED.some((s) => s.id === n.id)).forEach((n) => out.push({ status: "ny", ...n }));
+  return out.map((l) => ({ ...l, ref: l.ref || leadSlug(l.name) }));
+}
+const leadOverdue = (l) => l.status === "skrevet" && l.at && Date.now() - l.at > 5 * 864e5;
+const srcOf = (b) => b.kilde || "";
+function leadBookings(l) { return allB().filter((b) => mine(b) && (b.kilde === "ref:" + l.ref || b.kilde === l.name)); }
+function bookLink(ref) {
+  const p = store.bookPage; if (!p || !p.slug) return "";
+  return location.origin + "/b/" + p.slug + (ref ? "?ref=" + encodeURIComponent(ref) : "");
+}
+function fillTpl(t, l) {
+  const pr = profile(), me = pr.name || "Niels Priess";
+  const link = bookLink(l && l.ref) || (pr.phone ? "WhatsApp: " + pr.phone : "");
+  return t.replace(/\{navn\}/g, l && l.contact ? first(l.contact) : l ? l.name : "").replace(/\{mig\}/g, me).replace(/\{tlf\}/g, pr.phone || "").replace(/\{link\}/g, link)
+    .replace(/\{bonus\}/g, (S.settings.leadBonus || "10% af bordets minimum"));
+}
+const telLink = (p) => "tel:" + String(p || "").replace(/[^\d+]/g, "");
+const waLink = (p, text) => "https://wa.me/" + String(p || "").replace(/\D/g, "").replace(/^00/, "") + (text ? "?text=" + encodeURIComponent(text) : "");
+function reqsNew() { return (store.reqs || []).filter((r) => (r.status || "ny") === "ny"); }
+async function loadReqs() {
+  if (!canLeads() || !store.sb) return;
+  try {
+    const [p, r] = await Promise.all([
+      store.sb.from("nyx_book_pages").select("slug,name,whatsapp,ig").eq("owner", store.uid).maybeSingle(),
+      store.sb.from("nyx_requests").select("id,created_at,data,status").eq("owner", store.uid).order("created_at", { ascending: false }).limit(200),
+    ]);
+    if (p.error || r.error) { store.reqOk = false; return; }
+    store.reqOk = true; store.bookPage = p.data || null; store.reqs = r.data || [];
+  } catch { store.reqOk = false; }
+}
+function vLeads() {
+  if (!canLeads()) return vHome();
+  if (!ui.reqLoaded) { ui.reqLoaded = true; loadReqs().then(() => { if (ui.tab === "leads") render(); }); }
+  const seg = ui.fseg || "partnere", nNew = reqsNew().length;
+  const segs = [["partnere", "Partnere"], ["henv", "Henvendelser" + (nNew ? " · " + nNew : "")], ["find", "Find flere"]];
+  const body = seg === "henv" ? leadsReqs() : seg === "find" ? leadsFind() : leadsPartners();
+  return `<div class="top"><span></span><div class="title"><b>Find kunder</b><span>Kun du kan se det her</span></div><span></span></div>
+  <div class="seg" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px">${segs.map(([k, l]) => `<button data-fseg="${k}" aria-pressed="${seg === k}">${l}</button>`).join("")}</div>${body}`;
+}
+function leadsPartners() {
+  const all = leadList(), f = ui.lfilter || "alle";
+  const list = all.filter((l) => f === "alle" ? l.status !== "nej" : f === "folg" ? leadOverdue(l) || l.status === "svar" : l.type === f)
+    .sort((a, b) => (a.status === "aftale" ? -1 : 0) - (b.status === "aftale" ? -1 : 0) || (a.prio || 9) - (b.prio || 9) || a.name.localeCompare(b.name, "da"));
+  const cnt = (s) => all.filter((l) => l.status === s).length, due = all.filter((l) => leadOverdue(l) || l.status === "svar").length;
+  const types = [...new Set(all.map((l) => l.type))];
+  const chip = (k, l) => `<button class="chip" data-lfilter="${k}" aria-pressed="${f === k}" style="${f === k ? "background:var(--fg);color:var(--bg);border-color:var(--fg)" : ""}">${l}</button>`;
+  const row = (l) => {
+    const bs = leadBookings(l), sum = bs.reduce((a, b) => a + (sold_(b) || num(b.expected)), 0);
+    const sub = [LEAD_ST[l.status] + (l.at && l.status !== "ny" ? " " + new Date(l.at).toLocaleDateString("da-DK", { day: "numeric", month: "short" }) : ""), l.clubs, bs.length ? nBorde(bs.length) + " · " + kr(sum) : ""].filter(Boolean).join(" · ");
+    return `<button class="row" data-lead="${esc(l.id)}"><span class="tag ${LEAD_ST_TAG[l.status] || ""}" style="font-size:12px">${l.prio === 1 && l.status === "ny" ? "★" : esc((LEAD_TYPES[l.type] || "").slice(0, 3))}</span>
+      <span class="mid"><span class="t">${esc(l.name)}${leadOverdue(l) ? ' <span class="pill" style="font-size:11px;padding:1px 7px">Følg op</span>' : ""}</span><span class="s">${esc(sub)}</span></span><span class="right">›</span></button>`;
+  };
+  const bySrc = {}; myBookings().filter((b) => b.kilde && b.status !== "aflyst").forEach((b) => { const k = srcName(b.kilde); (bySrc[k] ||= { n: 0, kr: 0 }); bySrc[k].n++; bySrc[k].kr += sold_(b) || num(b.expected); });
+  const srcRows = Object.entries(bySrc).sort((a, b) => b[1].kr - a[1].kr);
+  return `<section class="cmp num" style="margin-top:0"><div style="display:flex;justify-content:space-between;gap:8px;text-align:center">
+      ${[["Skrevet til", cnt("skrevet") + cnt("svar") + cnt("aftale")], ["Har svaret", cnt("svar")], ["Aftaler", cnt("aftale")]].map(([t, n]) => `<div style="flex:1"><div class="big" style="font-size:26px">${n}</div><div class="sub">${t}</div></div>`).join("")}</div>
+      <p class="note" style="margin:0">Partnerbonus i skabelonerne: <b>${esc(S.settings.leadBonus || "10% af bordets minimum")}</b> · <button class="chip" data-act="leadbonus" style="padding:2px 10px">Ret</button></p></section>
+    <div class="chips" style="margin:12px 0">${chip("alle", "Alle")}${due ? chip("folg", "Følg op · " + due) : ""}${types.map((t) => chip(t, LEAD_TYPES[t] || t)).join("")}</div>
+    <div class="list">${list.map(row).join("") || `<div class="empty">Ingen her.</div>`}</div>
+    <button class="btn teal" data-act="newlead" style="width:100%;margin-top:12px;padding:13px">+ Tilføj partner</button>
+    <p class="note">★ = start her. Tryk på en partner for at skrive, ringe eller sende din skabelon. Ændr status, når du har skrevet, så minder appen dig om at følge op efter 5 dage.</p>
+    ${srcRows.length ? `<h2>Hvor dine kunder kommer fra</h2><div class="list">${srcRows.map(([k, x]) => `<div class="row"><span class="mid"><span class="t">${esc(k)}</span><span class="s">${nBorde(x.n)}</span></span><span class="right num">${kr(x.kr)}</span></div>`).join("")}</div>` : `<p class="note">Når du skriver "Hvor kom kunden fra" på dine borde, kan du se her, hvilke partnere der giver flest penge.</p>`}`;
+}
+function srcName(k) {
+  if (!k) return "";
+  if (k.startsWith("ref:")) { const l = leadList().find((x) => x.ref === k.slice(4)); return l ? l.name : "Booking-side (" + k.slice(4) + ")"; }
+  return k;
+}
+function leadsFind() {
+  const today = todayISO();
+  const ev = CITY_EVENTS.filter((e) => e.to >= today);
+  return `<h2 style="margin-top:0">Søg efter flere</h2><div class="list">${FIND_LINKS.map(([t, s, u]) => `<a class="row" href="${esc(u)}" target="_blank" rel="noopener"><span class="mid"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="right">↗</span></a>`).join("")}</div>
+  <p class="note">Find du en god, så tryk "+ Tilføj partner" under Partnere og gem den.</p>
+  <h2>Når byen er fuld af udlændinge</h2>
+  <div class="list">${ev.map((e) => `<div class="row"><span class="tag" style="font-size:12px;line-height:1.1">${esc(dayLabel(e.from).split(" ").slice(1).join(" "))}</span><span class="mid"><span class="t">${esc(e.name)}</span><span class="s wrap">${esc(dayLabel(e.from))} – ${esc(dayLabel(e.to))} · ${esc(e.where)}<br>${esc(e.tip)}</span></span></div>`).join("")}</div>
+  <p class="note">Skriv til hotellerne en uge før, og læg en historie på Instagram på engelsk de dage.</p>
+  <h2>Opslag til dine egne kunder</h2>
+  ${[["en", "Tourist post (English)", `Visiting Copenhagen this weekend? 🇩🇰 I host the tables at Søpavillonen (Fri–Sat, 23+), Hive and Moon Thursdays. Reserved table, fast entry and bottles ready when you arrive. Book here: {link}`],
+     ["da", "Julefrokost (dansk)", `Skal jeres julefrokost slutte et godt sted? 🎄 Jeg holder borde klar på Søpavillonen fredag og lørdag (23+). I går direkte ind og har jeres eget bord resten af natten. Skriv antal og dato: {link}`],
+     ["da", "Polterabend (dansk)", `Planlægger du en polterabend? 🍾 Jeg laver bord, flasker og hurtig indgang på Hive og Moon torsdag. Skriv til mig: {link}`]]
+    .map(([, t, x], i) => { (ui.cp ||= {})["post" + i] = fillTpl(x, null); return `<section class="cmp"><b>${esc(t)}</b><pre class="nyxpre" style="white-space:pre-wrap">${esc(ui.cp["post" + i])}</pre><div class="moonb"><button class="btn teal" data-cpy="post${i}">Kopiér</button></div></section>`; }).join("")}`;
+}
+function leadsReqs() {
+  if (store.reqOk === false) return `<div class="empty" style="text-align:left"><b>Én ting mangler:</b> kør filen <code>supabase/kunder.sql</code> i Supabase (SQL Editor → New query → indsæt → Run). Så virker din booking-side, og henvendelser kommer ind her.</div>`;
+  if (store.reqOk == null) return `<p class="note">Henter…</p>`;
+  const p = store.bookPage, link = bookLink("");
+  const setup = p ? `<section class="cmp" style="margin-top:0"><b>Din booking-side</b><p class="note" style="margin:0">Kunder og turister skriver selv til dig her. Læg linket i din Instagram-bio, og giv det til hoteller og partnere (de får hver deres eget link under Partnere).</p>
+      <a href="${esc(link)}" target="_blank" rel="noopener" style="word-break:break-all;font-weight:700">${esc(link)}</a>
+      <div class="moonb"><button class="btn teal" data-act="sharebook">Del link</button><button class="btn" data-act="qrbook">QR-kode</button><button class="btn" data-act="bookpage">Ret</button></div></section>`
+    : `<section class="cmp" style="margin-top:0"><b>Lav din booking-side</b><p class="note" style="margin:0">En side på engelsk og dansk, hvor kunder vælger klub, dato og antal og skriver til dig. Du får henvendelsen her og på WhatsApp.</p><button class="btn teal" data-act="bookpage">Lav siden</button></section>`;
+  const rs = store.reqs || [];
+  const row = (r) => { const x = r.data || {};
+    const sub = [x.date ? dayLabel(x.date) : "", x.club, x.guests ? x.guests + " pers." : "", x.budget, x.ref ? "via " + srcName("ref:" + x.ref) : ""].filter(Boolean).join(" · ");
+    return `<button class="row" data-req="${esc(r.id)}"><span class="tag ${r.status === "booket" ? "kom" : r.status === "arkiv" ? "aflyst" : "booket"}" style="font-size:12px">${r.status === "booket" ? "✓" : r.status === "arkiv" ? "–" : "Ny"}</span><span class="mid"><span class="t">${esc(x.name || "Uden navn")}</span><span class="s">${esc(sub)}</span></span><span class="right" style="font-size:12px;color:var(--muted)">${esc(new Date(r.created_at).toLocaleDateString("da-DK", { day: "numeric", month: "short" }))} ›</span></button>`; };
+  const open = rs.filter((r) => (r.status || "ny") === "ny"), done = rs.filter((r) => (r.status || "ny") !== "ny");
+  return `${setup}${open.length ? `<h2>Nye</h2><div class="list">${open.map(row).join("")}</div>` : `<div class="empty" style="margin-top:12px">Ingen nye henvendelser endnu.</div>`}
+    ${done.length ? `<h2>Tidligere</h2><div class="list">${done.slice(0, 40).map(row).join("")}</div>` : ""}`;
+}
+function leadSheet(id) {
+  const l = id ? leadList().find((x) => x.id === id) : { id: "l" + newId(), name: "", type: "hotel", status: "ny", clubs: "Sø" };
+  if (!l) return;
+  const tpl = LEAD_TPL[l.type] || LEAD_TPL.hotel, msg = fillTpl(tpl.text, l), link = bookLink(l.ref);
+  (ui.cp ||= {}).leadmsg = msg; ui.cp.leadlink = link;
+  const bs = leadBookings(l);
+  const btn = (href, label) => `<a class="btn" href="${esc(href)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">${label}</a>`;
+  const acts = [l.email ? btn(`mailto:${l.email}?subject=${encodeURIComponent(tpl.subject)}&body=${encodeURIComponent(msg)}`, "✉️ Mail med tekst") : "",
+    l.phone ? btn(telLink(l.phone), "📞 Ring") : "", l.wa ? btn(waLink(l.wa, msg), "WhatsApp") : "", l.ig ? btn("https://instagram.com/" + encodeURIComponent(l.ig), "Instagram") : "", l.web ? btn(l.web, "Hjemmeside ↗") : ""].filter(Boolean).join("");
+  openSheet(`<h3>${esc(l.name || "Ny partner")}</h3><p class="sh">${esc([LEAD_TYPES[l.type], l.clubs, l.where].filter(Boolean).join(" · "))}</p>
+  <form class="form">
+    ${l.why ? `<p class="full note" style="margin:0">${esc(l.why)}</p>` : ""}
+    ${l.name ? `<div class="full moonb" style="flex-wrap:wrap">${acts}<button type="button" class="btn teal" data-cpy="leadmsg">Kopiér tekst (${tpl.lang === "en" ? "engelsk" : "dansk"})</button>${link ? `<button type="button" class="btn" data-cpy="leadlink">Kopiér deres link</button>` : ""}</div>` : ""}
+    ${l.name ? `<details class="full"><summary class="note" style="cursor:pointer">Se teksten</summary><pre class="nyxpre" style="white-space:pre-wrap">${esc(msg)}</pre></details>` : ""}
+    <div class="full"><div class="status lst" role="group" aria-label="Status">${Object.entries(LEAD_ST).map(([k, t]) => `<button type="button" data-lst="${k}" aria-pressed="${l.status === k}">${t}</button>`).join("")}</div></div>
+    ${bs.length ? `<p class="full note" style="margin:0"><b>${nBorde(bs.length)} via ${esc(l.name)}</b> · ${kr(bs.reduce((a, b) => a + (sold_(b) || num(b.expected)), 0))}</p>` : ""}
+    <label class="f full">Navn<input id="ld-name" value="${esc(l.name)}" required autocomplete="off"></label>
+    <label class="f">Type<select id="ld-type">${Object.entries(LEAD_TYPES).map(([k, t]) => `<option value="${k}" ${l.type === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <label class="f">Klubber<input id="ld-clubs" value="${esc(l.clubs || "")}" placeholder="Sø · Hive · Moon"></label>
+    <label class="f">Kontaktperson<input id="ld-contact" value="${esc(l.contact || "")}" placeholder="Fx Sofie i receptionen"></label>
+    <label class="f">Mail<input id="ld-email" type="email" autocapitalize="off" value="${esc(l.email || "")}"></label>
+    <label class="f">Telefon<input id="ld-phone" type="tel" value="${esc(l.phone || "")}"></label>
+    <label class="f">Instagram<input id="ld-ig" value="${l.ig ? "@" + esc(l.ig) : ""}" autocapitalize="off"></label>
+    <label class="f full">Hjemmeside<input id="ld-web" value="${esc(l.web || "")}" autocapitalize="off"></label>
+    <label class="f full">Noter<textarea id="ld-text" placeholder="Fx talte med Sofie, vil have 20 kort til receptionen">${esc(l.text || "")}</textarea></label>
+    <div class="full btns">${id ? `<button class="btn danger" type="button" data-del>Fjern</button>` : "<span></span>"}<button class="btn teal" type="submit">Gem</button></div>
+  </form>`, (f) => {
+    const name = v(f, "ld-name"); if (!name) return false;
+    const st = f.querySelector("[data-lst][aria-pressed=true]").dataset.lst;
+    const o = { id: l.id, kind: "lead", name, type: v(f, "ld-type"), clubs: v(f, "ld-clubs"), contact: v(f, "ld-contact"), email: v(f, "ld-email"), phone: v(f, "ld-phone"), ig: igHandle(v(f, "ld-ig")), web: v(f, "ld-web"), text: v(f, "ld-text"),
+      status: st, at: st !== l.status ? Date.now() : l.at || null, ref: l.ref || leadSlug(name), prio: l.prio, where: l.where, why: l.why, wa: l.wa };
+    safe(store.put("notes", o), "Gemt");
+  }, () => safe(l.seed ? store.put("notes", { id: l.id, kind: "lead", gone: true }) : store.del("notes", l.id), "Fjernet"));
+  root.querySelectorAll("[data-lst]").forEach((x) => x.addEventListener("click", () => root.querySelectorAll("[data-lst]").forEach((y) => y.setAttribute("aria-pressed", y === x))));
+  root.querySelectorAll("[data-cpy]").forEach((x) => x.addEventListener("click", () => { const t = ui.cp[x.dataset.cpy]; if (t) copyText(t, "Kopieret"); }));
+  root.querySelectorAll("a.btn").forEach((a) => a.addEventListener("click", () => { if (l.status === "ny" && l.name && /^mailto:|wa\.me/.test(a.href)) { l.status = "skrevet"; l.at = Date.now(); root.querySelectorAll("[data-lst]").forEach((y) => y.setAttribute("aria-pressed", y.dataset.lst === "skrevet")); safe(store.put("notes", { ...noteOfLead(l) })); } }));
+}
+function noteOfLead(l) { const { seed, ...o } = l; return { ...o, kind: "lead" }; }
+function leadBonusSheet() {
+  openSheet(`<h3>Partnerbonus</h3><p class="sh">Det, du tilbyder hoteller og partnere pr. bord. Står i alle skabeloner.</p><form class="form">
+    <label class="f full">Bonus<input id="lb" value="${esc(S.settings.leadBonus || "10% af bordets minimum")}" placeholder="Fx 10% af bordets minimum"></label>
+    <p class="full note" style="margin:0">Tjek med klubben, hvad du må give. Du kan også skrive fx "500 kr. pr. bord" eller "gratis indgang for jer og jeres personale".</p>
+    <div class="full btns"><span></span><button class="btn teal">Gem</button></div></form>`, (f) => { safe(store.put("settings", { ...S.settings, leadBonus: v(f, "lb") }), "Gemt"); });
+}
+function bookPageSheet() {
+  const p = store.bookPage || {}, pr = profile();
+  openSheet(`<h3>Din booking-side</h3><p class="sh">Det kunderne ser, når de åbner dit link</p><form class="form">
+    <label class="f full">Adresse<input id="bp-slug" value="${esc(p.slug || leadSlug(first(pr.name || "niels")))}" required pattern="[a-z0-9-]{2,30}" autocapitalize="off" autocorrect="off"></label>
+    <p class="full note" style="margin:-6px 0 0">Linket bliver ${esc(location.origin)}/b/<b>adresse</b></p>
+    <label class="f full">Navn på siden<input id="bp-name" value="${esc(p.name || pr.name || "Niels")}" required></label>
+    <label class="f">WhatsApp-nummer<input id="bp-wa" type="tel" value="${esc(p.whatsapp || pr.phone || "")}" placeholder="+45 12 34 56 78"></label>
+    <label class="f">Instagram<input id="bp-ig" value="${p.ig ? "@" + esc(p.ig) : ""}" autocapitalize="off"></label>
+    <div class="full btns"><span></span><button class="btn teal">Gem</button></div></form>`, (f) => {
+    const slug = leadSlug(v(f, "bp-slug")); if (slug.length < 2) { toast("Adressen skal være mindst 2 tegn"); return false; }
+    const row = { owner: store.uid, slug, name: v(f, "bp-name"), whatsapp: v(f, "bp-wa"), ig: igHandle(v(f, "bp-ig")) };
+    const q = store.bookPage ? store.sb.from("nyx_book_pages").update(row).eq("owner", store.uid) : store.sb.from("nyx_book_pages").insert(row);
+    q.then(({ error }) => { if (error) return toast(/duplicate|unique/i.test(error.message) ? "Den adresse er taget. Prøv en anden." : "Kunne ikke gemme: " + error.message, 4000); store.bookPage = row; toast("Din side er klar"); render(); });
+  });
+}
+async function qrBook() {
+  const link = bookLink(""); if (!link) return;
+  openSheet(`<h3>QR-kode til din side</h3><p class="sh">Print den, eller vis den til gæster og receptioner</p><form class="form"><div class="full" style="text-align:center;background:#fff;border-radius:14px;padding:16px"><canvas id="qrc" style="max-width:100%"></canvas></div>
+    <p class="full note" style="margin:0;text-align:center;word-break:break-all">${esc(link)}</p><div class="full btns"><button type="button" class="btn" data-close>Luk</button><button class="btn teal" type="button" id="qrdl">Gem billede</button></div></form>`, () => {});
+  try {
+    const QR = (await import("https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm")).default;
+    const c = root.querySelector("#qrc"); await QR.toCanvas(c, link, { width: 300, margin: 1, color: { dark: "#2b1d1f", light: "#ffffff" } });
+    root.querySelector("#qrdl").addEventListener("click", () => { const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = "booking-qr.png"; a.click(); });
+  } catch { toast("Kunne ikke lave QR-koden. Prøv igen."); }
+}
+function reqSheet(id) {
+  const r = (store.reqs || []).find((x) => x.id === id); if (!r) return;
+  const x = r.data || {}, pr = profile();
+  const en = x.lang !== "da";
+  const reply = en ? `Hi ${first(x.name)}! Thanks for your message. I can hold a table for ${x.guests || "your group"} at ${x.club || "the club"} on ${x.date ? d(x.date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "your night"}. ${x.budget ? "With your budget (" + x.budget + ") I'd suggest " : "I'll send you our table packages "}… Just reply here and I'll confirm it. Best, ${first(pr.name || "Niels")}`
+    : `Hej ${first(x.name)}! Tak for din besked. Jeg kan holde et bord til ${x.guests || "jer"} på ${x.club || "klubben"} ${x.date ? dayLabel(x.date) : ""}. Skriv tilbage, så bekræfter jeg det. Mvh ${first(pr.name || "Niels")}`;
+  (ui.cp ||= {}).reqreply = reply;
+  const btn = (href, label) => `<a class="btn" href="${esc(href)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">${label}</a>`;
+  openSheet(`<h3>${esc(x.name || "Henvendelse")}</h3><p class="sh">${esc([x.club, x.date ? dayLabel(x.date) : "", x.guests ? x.guests + " personer" : "", x.budget].filter(Boolean).join(" · "))}</p><form class="form">
+    ${x.msg ? `<p class="full" style="margin:0;white-space:pre-wrap">${esc(x.msg)}</p>` : ""}
+    <p class="full note" style="margin:0">${esc([x.phone, x.email, x.ig ? "@" + x.ig : "", x.age ? "Alder: " + x.age : "", x.ref ? "Kom via " + srcName("ref:" + x.ref) : "Kom via dit link", en ? "Skrev på engelsk" : "Skrev på dansk"].filter(Boolean).join(" · "))}</p>
+    <div class="full moonb" style="flex-wrap:wrap">${x.phone ? btn(waLink(x.phone, reply), "WhatsApp") + btn(telLink(x.phone), "📞 Ring") : ""}${x.email ? btn(`mailto:${x.email}?subject=${encodeURIComponent(en ? "Your table in Copenhagen" : "Dit bord")}&body=${encodeURIComponent(reply)}`, "✉️ Mail") : ""}${x.ig ? btn("https://instagram.com/" + encodeURIComponent(x.ig), "Instagram") : ""}<button type="button" class="btn" data-cpy="reqreply">Kopiér svar</button></div>
+    <button type="button" class="btn teal full" data-reqbook style="padding:13px">Lav det til et bord</button>
+    <div class="full btns"><button type="button" class="btn" data-reqst="${r.status === "arkiv" ? "ny" : "arkiv"}">${r.status === "arkiv" ? "Gør aktiv igen" : "Arkivér"}</button><button type="button" class="btn" data-close>Luk</button></div></form>`, () => {});
+  root.querySelectorAll("[data-cpy]").forEach((b) => b.addEventListener("click", () => copyText(ui.cp[b.dataset.cpy], "Kopieret")));
+  root.querySelector("[data-reqst]").addEventListener("click", (e) => { setReq(r, e.target.dataset.reqst); close(); });
+  root.querySelector("[data-reqbook]").addEventListener("click", () => {
+    const hive = /hive/i.test(x.club || ""), date = x.date || nextNight();
+    const b = { ...newBooking(date, "Andet", ""), name: x.name || "", guests: num(x.guests), phone: x.phone || "", email: x.email || "", notes: [x.budget, x.msg].filter(Boolean).join(" · "), kilde: x.ref ? "ref:" + x.ref : "Booking-side", reqId: r.id };
+    if (hive) b.club = "Hive";
+    setReq(r, "booket");
+    bookingSheet(b);
+  });
+}
+function setReq(r, status) {
+  r.status = status; render();
+  store.sb.from("nyx_requests").update({ status }).eq("id", r.id).then(({ error }) => { if (error) toast("Kunne ikke gemme status"); });
+}
+const KILDER = ["Instagram", "Anbefaling fra ven", "Gammel kunde", "Booking-side", "Hotel/concierge", "Polterabend", "Firma", "Bookingside (Clubbable o.l.)", "Andet"];
+function kildeField(b) {
+  if (!canLeads()) return "";
+  const partners = leadList().filter((l) => l.status === "aftale" || l.status === "svar" || b.kilde === "ref:" + l.ref);
+  const opt = (val, label) => `<option value="${esc(val)}" ${b.kilde === val ? "selected" : ""}>${esc(label)}</option>`;
+  const known = !b.kilde || KILDER.includes(b.kilde) || partners.some((l) => b.kilde === "ref:" + l.ref);
+  return `<label class="f full">Hvor kom kunden fra?<select id="b-kilde">${opt("", "Ved ikke")}${partners.length ? `<optgroup label="Dine partnere">${partners.map((l) => opt("ref:" + l.ref, l.name)).join("")}</optgroup>` : ""}${KILDER.map((k) => opt(k, k)).join("")}${known ? "" : opt(b.kilde, srcName(b.kilde))}</select></label>`;
+}
+
 /* ---------- glidende markører, swipe mellem faner og træk ark ned ---------- */
 function slideSegs() {
   ui._segPrev ||= {};
@@ -1695,7 +2034,7 @@ function slideSegs() {
   if (nav) { const bs = [...nav.querySelectorAll("button")].filter((b) => getComputedStyle(b).display !== "none"); const i = bs.findIndex((b) => b.getAttribute("aria-current") === "page"); nav.style.setProperty("--on", i < 0 ? 0 : 1); if (i >= 0) nav.style.setProperty("--i", i); }
 }
 function enterAnim(prevTab) {
-  const TAB_ORDER = ["home", "opfolg", "borde", "night", "hive", "events", "liste", "stats", "hivesalg", "mere", "beskeder", "crew", "moon", "kunder", "noter"];
+  const TAB_ORDER = ["home", "opfolg", "borde", "night", "hive", "events", "liste", "stats", "hivesalg", "mere", "beskeder", "crew", "moon", "kunder", "noter", "leads"];
   const a = TAB_ORDER.indexOf(prevTab), b = TAB_ORDER.indexOf(ui.tab);
   view.classList.remove("enter", "enter-r", "enter-l"); void view.offsetWidth;
   view.classList.add(prevTab == null ? "enter" : b >= a ? "enter-r" : "enter-l");
@@ -1708,6 +2047,7 @@ function vMore() {
   const crewRow = isBoss() && store.crewOk ? row('data-tab-go="crew"', S2("star"), "Underpromotere", "Til Nyx, beskeder og salg pr. person", crewTodo()) : "";
   return `<div class="top"><span></span><div class="title"><b>Mere</b></div><span></span></div>
   <div class="list mlist">
+    ${canLeads() ? row('data-tab-go="leads"', S2("spark"), "Find kunder", "Hoteller, polterabend og din booking-side", reqsNew().length) : ""}
     ${isCrew() ? row('data-tab-go="beskeder"', S2("msg"), "Beskeder", "Fra " + esc(first((store.boss && store.boss.name) || "din promoter")), inboxUnread().length) : crewRow}
     ${row('data-tab-go="events"', S2("cal"), "Alle aftener", "Kommende og tidligere aftener")}
     ${row('data-tab-go="moon"', S2("menu"), "Menu til kunder", "Menukort, bordkort og pakker")}
@@ -2281,6 +2621,7 @@ function bookingSheet(b) {
       <label class="f">Brugt i alt (kr.)<input id="b-spent" inputmode="numeric" data-money value="${fmtIn(b.spent)}" placeholder="Ikke skrevet"></label>
       <button type="button" class="btn" data-minonly>Kun minimum</button><small class="mer" id="b-mer"></small></div>
     <label class="f full">Noter<textarea id="b-notes" placeholder="Fx flasker, fødselsdag">${esc(b.notes)}</textarea></label>
+    ${kildeField(b)}
     ${exists && (isHiveClub(b.club) || (!b.club && !free)) ? `<button type="button" class="btn full" data-movebtn>⇄ Flyt til et andet bord</button><button type="button" class="btn full" data-linkbtn>🔗 ${(b.link || []).length ? "Bord " + esc(tbl(b)) + " · ret sammenkobling" : "Sæt sammen med andre borde"}</button>` : ""}
     ${store.team && mine(b) ? `<label class="share full"><input type="checkbox" id="b-share" ${b.shared ?? !!b.club ? "checked" : ""}><span><b>Del med holdet</b><br><small>${esc(store.team.name)} kan se bordet og skrive merspend ind</small></span></label>` : ""}
     <div class="full btns">${exists && mine(b) ? `<button type="button" class="btn danger" data-del>Slet</button>` : `<button type="button" class="btn" data-close>Annullér</button>`}<button class="btn teal" type="submit">Gem</button></div>
@@ -2288,6 +2629,7 @@ function bookingSheet(b) {
     const o = { ...b, name: v(f, "b-name"), guests: num(v(f, "b-guests")), expected: num(v(f, "b-expected")), phone: v(f, "b-phone"), email: v(f, "b-email"), arrival: v(f, "b-arrival"),
       spent: num(v(f, "b-spent")), notes: v(f, "b-notes"), bday: v(f, "b-bday"), status: f.querySelector("[data-st][aria-pressed=true]").dataset.st };
     if (free) o.table = v(f, "b-table");
+    { const kf = f.querySelector("#b-kilde"); if (kf) o.kilde = kf.value; }
     o.date = v(f, "b-date") || o.date;
     const sh = f.querySelector("#b-share"); if (sh) o.shared = sh.checked;
     if (other) o.club = v(f, "b-club") || "Anden klub";
@@ -2602,6 +2944,15 @@ view.addEventListener("click", (e) => {
   let x;
   if ((x = t("[data-hivedate]"))) { ui.hiveDate = x.dataset.hivedate; render(); return window.scrollTo({ top: 0, behavior: "smooth" }); }
   if ((x = t("[data-sfilter]"))) { ui.sfilter = x.dataset.sfilter; return render(); }
+  if ((x = t("[data-fseg]"))) { ui.fseg = x.dataset.fseg; if (x.dataset.tabGo) return go(x.dataset.tabGo); return render(); }
+  if ((x = t("[data-lfilter]"))) { ui.lfilter = x.dataset.lfilter; return render(); }
+  if ((x = t("[data-lead]"))) return leadSheet(x.dataset.lead);
+  if ((x = t("[data-req]"))) return reqSheet(x.dataset.req);
+  if ((x = t("[data-act=newlead]"))) return leadSheet("");
+  if ((x = t("[data-act=leadbonus]"))) return leadBonusSheet();
+  if ((x = t("[data-act=bookpage]"))) return bookPageSheet();
+  if ((x = t("[data-act=qrbook]"))) return qrBook();
+  if ((x = t("[data-act=sharebook]"))) { const l = bookLink(""); if (navigator.share) return navigator.share({ url: l }).catch(() => {}); return copyText(l, "Linket er kopieret"); }
   if ((x = t("[data-teamopen]"))) { ui.teamOpen = ui.teamOpen === x.dataset.teamopen ? null : x.dataset.teamopen; return render(); }
   if ((x = t("[data-gomap]"))) {
     const b = S.bookings.find((y) => y.id === x.dataset.gomap); if (!b) return;

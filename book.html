@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Book a table in Copenhagen</title>
+  <meta name="description" content="Reserve a table at Søpavillonen, Hive or Moon in Copenhagen.">
+  <meta name="theme-color" content="#140c0e">
+  <link rel="icon" href="/assets/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&display=swap" rel="stylesheet">
+  <style>
+:root{--bg:#140c0e;--card:#1f1416;--line:#3a2a2c;--fg:#f6eee2;--muted:#b3a196;--gold:#e8cf9a;--wine:#7b2433;--ok:#9fb36b;
+  --serif:"Fraunces",Georgia,serif;--f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--f);-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(120% 60% at 50% -10%,#3a1820 0%,var(--bg) 60%) no-repeat,var(--bg)}
+.wrap{max-width:560px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 18px 48px}
+.lang{display:flex;justify-content:flex-end;gap:6px}
+.lang button{background:none;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:4px 12px;font:600 13px var(--f);cursor:pointer}
+.lang button[aria-pressed=true]{color:var(--bg);background:var(--gold);border-color:var(--gold)}
+h1{font:700 34px/1.1 var(--serif);margin:22px 0 8px;letter-spacing:-.01em}
+.lead{color:var(--muted);margin:0 0 22px}
+.host{display:flex;align-items:center;gap:12px;margin:0 0 22px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.host .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--wine);color:var(--fg);font:700 17px var(--serif)}
+.host small{color:var(--muted);display:block}
+h2{font:600 13px var(--f);text-transform:uppercase;letter-spacing:.12em;color:var(--gold);margin:26px 0 10px}
+.clubs{display:grid;gap:8px}
+.club{display:block;text-align:left;width:100%;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:14px;padding:14px 16px;cursor:pointer;font:inherit}
+.club b{font:700 19px var(--serif);display:block}
+.club span{color:var(--muted);font-size:14px}
+.club[aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset;background:#2a1a1d}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:13px;color:var(--muted);font-weight:600}
+label.full{grid-column:1/-1}
+input,select,textarea{width:100%;margin-top:5px;background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:12px;padding:12px;font:16px var(--f);-webkit-appearance:none;appearance:none}
+textarea{min-height:84px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);outline-offset:1px}
+.hint{font-size:13px;color:var(--gold);margin:6px 0 0;min-height:1em}
+.send{width:100%;margin-top:22px;border:0;border-radius:14px;padding:16px;background:var(--gold);color:#2b1d1f;font:700 17px var(--f);cursor:pointer}
+.send:disabled{opacity:.6}
+.err{color:#ff9d8a;font-size:14px;margin-top:10px;min-height:1em}
+.small{color:var(--muted);font-size:13px;margin-top:14px}
+.done{text-align:center;padding-top:40px}
+.done .ok{font-size:48px}
+.btn2{display:block;text-align:center;text-decoration:none;margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--fg);font-weight:700;background:var(--card)}
+.btn2.wa{background:#1f7a4c;border-color:#1f7a4c}
+[hidden]{display:none!important}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="lang"><button data-lang="en">English</button><button data-lang="da">Dansk</button></div>
+  <div id="app">
+    <h1 data-t="h1"></h1>
+    <p class="lead" data-t="lead"></p>
+    <div class="host" id="host" hidden><div class="av" id="hostAv"></div><div><b id="hostName"></b><small data-t="host"></small></div></div>
+    <form id="f" novalidate>
+      <h2 data-t="where"></h2>
+      <div class="clubs" id="clubs"></div>
+      <h2 data-t="when"></h2>
+      <div class="grid">
+        <label><span data-t="date"></span><input type="date" id="date" required></label>
+        <label><span data-t="guests"></span><select id="guests"></select></label>
+        <label class="full"><span data-t="budget"></span><select id="budget"></select></label>
+        <label class="full"><span data-t="occasion"></span><select id="occasion"></select></label>
+      </div>
+      <p class="hint" id="dayHint"></p>
+      <h2 data-t="you"></h2>
+      <div class="grid">
+        <label class="full"><span data-t="name"></span><input id="name" autocomplete="name" required maxlength="60"></label>
+        <label><span data-t="phone"></span><input id="phone" type="tel" autocomplete="tel" placeholder="+45 …" maxlength="30"></label>
+        <label><span data-t="email"></span><input id="email" type="email" autocomplete="email" maxlength="80"></label>
+        <label class="full"><span data-t="msg"></span><textarea id="msg" maxlength="600"></textarea></label>
+      </div>
+      <button class="send" id="send" type="submit"></button>
+      <p class="err" id="err"></p>
+      <p class="small" data-t="small"></p>
+    </form>
+  </div>
+  <div class="done" id="done" hidden>
+    <div class="ok">🥂</div>
+    <h1 data-t="thanks"></h1>
+    <p class="lead" data-t="thanksSub"></p>
+    <a class="btn2 wa" id="wa" target="_blank" rel="noopener" hidden></a>
+    <a class="btn2" id="ig" target="_blank" rel="noopener" hidden></a>
+  </div>
+</div>
+<script type="module">
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "/js/config.js";
+const T = {
+  en: { h1: "Book a table in Copenhagen", lead: "Tell me your night and group, and I'll hold the right table for you. Fast entry, bottles ready and a host who takes care of you all night.",
+    host: "Your table host", where: "Where", when: "When and how many", date: "Date", guests: "Guests", budget: "Table budget", occasion: "Occasion", you: "Your details",
+    name: "Name", phone: "Phone / WhatsApp", email: "Email", msg: "Anything else? (optional)", send: "Send request", sending: "Sending…",
+    small: "No payment now. I reply personally, usually within the hour on WhatsApp. Valid photo ID is required at the door.",
+    need: "Please fill in your name and a phone number or email.", fail: "Could not send. Please try again or write on WhatsApp.", nopage: "This booking page doesn't exist.",
+    thanks: "Thank you!", thanksSub: "I've got your request and will reply soon. Want a faster answer? Send it on WhatsApp too.", wa: "Send on WhatsApp", ig: "Follow on Instagram",
+    so: ["Søpavillonen", "Friday & Saturday · 23+ · the grown-up club on the lakes"], moon: ["Moon", "Thursday · 18+ · at Søpavillonen"], hive: ["Hive Copenhagen", "City centre club"], unsure: ["Not sure yet", "Help me pick the right night"],
+    hintSo: "Søpavillonen is open Friday and Saturday (23+).", hintMoon: "Moon is on Thursdays.",
+    budgets: ["Not sure yet", "Up to 8,000 kr.", "8,000–12,000 kr.", "12,000–20,000 kr.", "20,000 kr. +"], occ: ["Night out", "Birthday", "Bachelor / bachelorette", "Company party", "Other"], ppl: "people" },
+  da: { h1: "Book et bord i København", lead: "Fortæl mig hvilken aften og hvor mange I er, så holder jeg det rigtige bord klar. Hurtig indgang, flasker klar og en vært, der tager sig af jer hele natten.",
+    host: "Din bordvært", where: "Hvor", when: "Hvornår og hvor mange", date: "Dato", guests: "Gæster", budget: "Budget til bordet", occasion: "Anledning", you: "Dig",
+    name: "Navn", phone: "Telefon / WhatsApp", email: "Mail", msg: "Andet? (valgfrit)", send: "Send forespørgsel", sending: "Sender…",
+    small: "Du betaler ikke noget nu. Jeg svarer selv, som regel inden for en time på WhatsApp eller SMS. Husk gyldigt ID i døren.",
+    need: "Skriv dit navn og et telefonnummer eller en mail.", fail: "Kunne ikke sende. Prøv igen, eller skriv på WhatsApp.", nopage: "Den booking-side findes ikke.",
+    thanks: "Tak!", thanksSub: "Jeg har fået din forespørgsel og svarer snart. Vil du have svar hurtigere, så send den også på WhatsApp.", wa: "Send på WhatsApp", ig: "Følg på Instagram",
+    so: ["Søpavillonen", "Fredag og lørdag · 23+"], moon: ["Moon", "Torsdag · 18+ · på Søpavillonen"], hive: ["Hive Copenhagen", "I Indre By"], unsure: ["Ved ikke endnu", "Hjælp mig med at vælge"],
+    hintSo: "Søpavillonen har åbent fredag og lørdag (23+).", hintMoon: "Moon er om torsdagen.",
+    budgets: ["Ved ikke endnu", "Op til 8.000 kr.", "8.000–12.000 kr.", "12.000–20.000 kr.", "20.000 kr. +"], occ: ["Byen", "Fødselsdag", "Polterabend", "Firmafest / julefrokost", "Andet"], ppl: "personer" },
+};
+const qs = new URLSearchParams(location.search);
+const slug = (location.pathname.match(/\/b\/([a-z0-9-]{2,30})/i) || [])[1] || qs.get("p") || "";
+const ref = (qs.get("ref") || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 30);
+let lang = qs.get("lang") === "da" || (!qs.get("lang") && /^da/i.test(navigator.language || "")) ? "da" : "en";
+let club = qs.get("club") || "", info = null;
+const $ = (id) => document.getElementById(id);
+const rpc = (fn, body) => fetch(SUPABASE_URL + "/rest/v1/rpc/" + fn, { method: "POST", headers: { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + SUPABASE_ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function opts(el, list, keep) { const cur = el.selectedIndex; el.innerHTML = list.map((x, i) => `<option value="${i}">${esc(x)}</option>`).join(""); if (keep && cur >= 0) el.selectedIndex = cur; }
+function paint() {
+  const t = T[lang]; document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
+  document.querySelectorAll("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  $("send").textContent = t.send;
+  $("clubs").innerHTML = ["so", "moon", "hive", "unsure"].map((k) => `<button type="button" class="club" data-club="${k}" aria-pressed="${club === k}"><b>${esc(t[k][0])}</b><span>${esc(t[k][1])}</span></button>`).join("");
+  opts($("budget"), t.budgets, true); opts($("occasion"), t.occ, true);
+  const g = $("guests"), gc = g.value; g.innerHTML = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30].map((n) => `<option value="${n}">${n}${n === 30 ? "+" : ""} ${t.ppl}</option>`).join(""); g.value = gc || "6";
+  if (info) { $("wa").textContent = t.wa; $("ig").textContent = t.ig; }
+  hint();
+}
+function hint() {
+  const t = T[lang], v = $("date").value; let h = "";
+  if (v) { const wd = new Date(v + "T12:00:00").getDay(); if (club === "so" && wd !== 5 && wd !== 6) h = t.hintSo; if (club === "moon" && wd !== 4) h = t.hintMoon; }
+  $("dayHint").textContent = h;
+}
+document.addEventListener("click", (e) => {
+  const l = e.target.closest("[data-lang]"); if (l) { lang = l.dataset.lang; return paint(); }
+  const c = e.target.closest("[data-club]"); if (c) { club = c.dataset.club; document.querySelectorAll("[data-club]").forEach((b) => b.setAttribute("aria-pressed", b === c)); hint(); }
+});
+$("date").addEventListener("change", hint);
+$("date").min = new Date().toLocaleDateString("sv-SE");
+$("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const t = T[lang], name = $("name").value.trim(), phone = $("phone").value.trim(), email = $("email").value.trim();
+  if (!name || (!phone && !email)) { $("err").textContent = t.need; return; }
+  const data = { name, phone, email, date: $("date").value, guests: Number($("guests").value), club: club && club !== "unsure" ? T.en[club][0] : "",
+    budget: T.da.budgets[$("budget").value] || "", occasion: T.da.occ[$("occasion").value] || "", msg: $("msg").value.trim(), ref, lang };
+  $("send").disabled = true; $("send").textContent = t.sending; $("err").textContent = "";
+  try {
+    const r = await rpc("nyx_book_request", { p_slug: slug, p_data: data });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || "");
+    done(data);
+  } catch (er) { $("err").textContent = t.fail; $("send").disabled = false; $("send").textContent = t.send; }
+});
+function done(x) {
+  $("app").hidden = true; $("done").hidden = false; window.scrollTo(0, 0);
+  if (info && info.whatsapp) {
+    const txt = lang === "da" ? `Hej! Jeg har lige sendt en forespørgsel: ${x.name}, ${x.guests} pers., ${x.club || "klub ikke valgt"}, ${x.date || "dato ikke valgt"}.` : `Hi! I just sent a table request: ${x.name}, ${x.guests} people, ${x.club || "club not chosen"}, ${x.date || "date not chosen"}.`;
+    $("wa").href = "https://wa.me/" + info.whatsapp.replace(/\D/g, "").replace(/^00/, "") + "?text=" + encodeURIComponent(txt); $("wa").hidden = false;
+  }
+  if (info && info.ig) { $("ig").href = "https://instagram.com/" + encodeURIComponent(info.ig); $("ig").hidden = false; }
+}
+paint();
+if (!slug) { $("err").textContent = T[lang].nopage; $("send").disabled = true; }
+else rpc("nyx_book_info", { p_slug: slug }).then((r) => r.ok ? r.json() : null).then((j) => {
+  if (!j) { $("err").textContent = T[lang].nopage; $("send").disabled = true; return; }
+  info = j;
+  $("host").hidden = false; $("hostName").textContent = j.name || ""; $("hostAv").textContent = (j.name || "?").trim()[0].toUpperCase();
+  paint();
+}).catch(() => {});
+</script>
+</body>
+</html>

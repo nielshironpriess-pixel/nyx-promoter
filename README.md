@@ -41,3 +41,9 @@ Det kræver en Anthropic API-nøgle: opret den på console.anthropic.com, og læ
 
 Kør `supabase/hold.sql` i Supabase (efter `nyx.sql`). Under Statistik → Hold kan du oprette et hold og give din ven koden.
 Hver ser kun sine egne borde, undtagen borde der er sat til "Del med holdet" (Hive-borde deles som standard). Statistik viser holdets fælles pulje, og Events viser "Nyt fra holdet", når nogen deler et bord eller skriver tal ind.
+
+## Find kunder (kun Niels)
+
+Under Mere → **Find kunder**: en liste over hoteller, polterabend-firmaer, bookingsider og expat-netværk med kontaktinfo, færdige beskeder på dansk og engelsk, status og påmindelse om at følge op. Kun Niels' konto kan se siden, ikke underpromotere.
+
+Kør `supabase/kunder.sql` i Supabase for at slå **booking-siden** til: under Find kunder → Henvendelser laver du din adresse, fx `/b/niels`. Kunder vælger klub, dato og antal, og henvendelsen lander i appen. Hver partner får sit eget link (`/b/niels?ref=kong-arthur`), så du kan se, hvem der sender kunder. På hvert bord kan du skrive "Hvor kom kunden fra".
