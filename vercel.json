@@ -32,5 +32,11 @@
     "api/notify.js": {
       "maxDuration": 20
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/b/:slug",
+      "destination": "/book.html"
+    }
+  ]
 }
