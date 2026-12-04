@@ -718,16 +718,19 @@ const DK_ERR = { "Invalid login credentials": "Forkert email eller adgangskode",
 const store = {
   sb: null, mode: "venter", uid: null, meta: {}, team: null, members: [], news: [], teamOk: false, pool: {},
   async start() {
-    const cfg = await import("./js/config.js");
+    bootStep = "config";
+    const cfg = await withTimeout(import("./js/config.js"), 15000, "Opsætningen");
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) return this.startLocal("Demo: tallene gemmes kun i denne browser.");
     try {
       var recovering = /type=recovery/.test(location.hash);
-      const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/+esm");
-      this.sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
-    } catch { setStatus("Kunne ikke forbinde. Tjek internettet og genindlæs."); return; }
+      bootStep = "forbinder";
+      const { createClient } = await withTimeout(import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/+esm"), 20000, "Forbindelsen");
+      this.sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true, lock: async (_n, _t, fn) => await fn() } });
+    } catch (e) { setStatus("Kunne ikke forbinde. Tjek internettet og genindlæs."); return bootFail("Kunne ikke forbinde: " + (e && e.message || e)); }
     this.mode = "sky";
     this.sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") showNewPassword(); });
-    const { data } = await this.sb.auth.getSession();
+    bootStep = "login";
+    const { data } = await withTimeout(this.sb.auth.getSession(), 15000, "Login");
     if (recovering && data.session) return showNewPassword();
     this.uid = data.session?.user?.id || null; this.email = data.session?.user?.email || "";
     if (!this.uid) return showLogin();
@@ -742,7 +745,8 @@ const store = {
   async signOut() { if (this.sb) await this.sb.auth.signOut(); location.reload(); },
   async afterLogin() {
     document.querySelector("nav.tabs").hidden = false;
-    await this.loadAll();
+    try { await withTimeout(this.loadAll(), 25000, "Databasen"); }
+    catch (e) { if (!S.ready) return bootFail(e && e.message || e); }
     let t = null;
     const later = () => { clearTimeout(t); t = setTimeout(() => this.loadAll(), 400); };
     this.sb.channel("nyx-" + this.uid).on("postgres_changes", { event: "*", schema: "public", table: "nyx_docs", filter: "owner=eq." + this.uid }, later).subscribe();
@@ -754,6 +758,7 @@ const store = {
     if (!checkHashAdd()) checkHashScan();
   },
   async loadAll() {
+    if (!S.ready) bootStep = "henter";
     const vw = await this.sb.rpc("nyx_viewer_data");
     this.viewer = !vw.error && vw.data ? vw.data : null;
     if (this.viewer) { S.ready = true; render(); return; }
@@ -769,19 +774,22 @@ const store = {
       else if (r.col === "inbox") { if (own) inbox = r.data || {}; }
       else if (r.col === "bookings" || own || (r.col === "notes" && r.data && r.data.kind === "gaest")) by[r.col] && by[r.col].push({ ...r.data, id: r.id });
     });
-    await this.loadTeam();
-    await this.loadRole();
-    await this.loadTaken();
+    const step = async (name, f) => { try { await f(); } catch (e) { console.warn(name, e); } };
+    await step("hold", () => this.loadTeam());
+    await step("rolle", () => this.loadRole());
+    await step("optaget", () => this.loadTaken());
     this.inbox = inbox;
     if (!inbox && this.boss) { this.inbox = { msgs: [], seen: Date.now() }; this.sb.from("nyx_docs").upsert({ owner: this.uid, col: "inbox", id: "main", data: this.inbox, updated_at: new Date().toISOString() }).then(() => {}, () => {}); }
     const before = S.ready ? new Set(S.bookings.map((b) => b.id)) : null;
     Object.assign(S, by, { settings: { pct: 0, ...settings }, ready: true });
     if (before && this.crew && this.crew.length) {
       const fresh = S.bookings.filter((b) => !before.has(b.id) && crewName(ownerOf(b)));
-      if (fresh.length) { const b = fresh[0]; toast(`${first(crewName(ownerOf(b)))} bookede ${b.club || "Søpavillonen"} · bord ${b.table || "?"} · ${dayLabel(b.date)}${fresh.length > 1 ? " (+" + (fresh.length - 1) + ")" : ""}`, 6000); }
+      if (fresh.length) try { const b = fresh[0]; toast(`${first(crewName(ownerOf(b)))} bookede ${b.club || "Søpavillonen"} · bord ${b.table || "?"} · ${dayLabel(b.date)}${fresh.length > 1 ? " (+" + (fresh.length - 1) + ")" : ""}`, 6000); } catch {}
     }
-    this.listenCrew();
+    try { this.listenCrew(); } catch {}
+    bootStep = "render";
     render();
+    bootStep = "klar";
   },
   listenCrew() {
     const ids = (this.crew || []).map((c) => c.id).sort().join(",");
@@ -940,6 +948,21 @@ function showNewPassword() {
     view.innerHTML = '<p class="note" style="padding-top:24px">Henter dine bookinger…</p>'; store.afterLogin();
   });
 }
+/* opstart: hvis noget hænger eller fejler, vis hvad der skete og giv en vej videre i stedet for "Henter…" for evigt */
+let bootStep = "starter";
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + " svarer ikke")), ms))]);
+function bootFail(msg) {
+  if (S.ready && !/render/.test(bootStep)) return;
+  const nav = document.querySelector("nav.tabs"); if (nav) nav.hidden = true;
+  view.innerHTML = `<div class="login" style="text-align:center"><h3 style="margin:0">Appen kunne ikke starte</h3>
+    <p class="note">Tjek at du har internet, og prøv igen. Hjælper det ikke, så log ud og ind igen.</p>
+    <p class="sh" style="word-break:break-word">${esc(String(msg || "Ukendt fejl"))} <small>(${esc(bootStep)})</small></p>
+    <button class="btn teal" data-boot="retry">Prøv igen</button><button class="btn" data-boot="logout" style="margin-top:8px">Log ud</button></div>`;
+  view.querySelector('[data-boot="retry"]').onclick = () => location.reload();
+  view.querySelector('[data-boot="logout"]').onclick = () => { try { Object.keys(localStorage).filter((k) => /^sb-|supabase/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch {} location.reload(); };
+}
+window.addEventListener("unhandledrejection", (e) => { if (!S.ready) bootFail(e.reason && e.reason.message || e.reason); });
+window.addEventListener("error", (e) => { if (!S.ready) bootFail(e.message); });
 const setStatus = (t) => { document.getElementById("status").textContent = t; };
 async function safe(p, ok) { try { await p; if (ok) toast(ok); } catch (e) { toast(e && e.code === "quota_exceeded" ? "Databasen er fuld." : "Kunne ikke gemme. Prøv igen."); } }
 function toast(t, ms = 2000) { const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), ms); }
@@ -1054,7 +1077,14 @@ function render() {
   if (!S.ready) return;
   const y = window.scrollY;
   badge();
-  let html = { home: vHome, hivesalg: vHiveSales, hive: vHive, events: vEvents, borde: vNight, night: vNight, stats: vStats, noter: vNoter, kunder: vKunder, crew: vCrew, liste: vListe, moon: vMoon, mere: vMore, opfolg: vFollow, beskeder: vInbox, hiveloen: vHiveLoen, solgte: vSolgte }[ui.tab]();
+  let html;
+  try { const V = { home: vHome, hivesalg: vHiveSales, hive: vHive, events: vEvents, borde: vNight, night: vNight, stats: vStats, noter: vNoter, kunder: vKunder, crew: vCrew, liste: vListe, moon: vMoon, mere: vMore, opfolg: vFollow, beskeder: vInbox, hiveloen: vHiveLoen, solgte: vSolgte };
+    html = (V[ui.tab] || vHome)();
+  } catch (e) {
+    console.error(e);
+    if (ui.tab !== "home") { ui.tab = "home"; return render(); }
+    html = `<div class="login" style="text-align:center"><h3 style="margin:0">Noget gik galt</h3><p class="note">Siden kunne ikke vises. Prøv igen, eller send et billede af det her til Niels.</p><p class="sh" style="word-break:break-word">${esc(e && e.message || e)}</p><button class="btn teal" onclick="location.reload()">Prøv igen</button></div>`;
+  }
   if (MORE_TABS.includes(ui.tab) && ui.tab !== "mere") html = html.replace('<div class="top"><span></span>', '<div class="top"><button class="pillbtn" data-tab-go="mere">‹ Mere</button>');
   view.innerHTML = html;
   whatsNew();
