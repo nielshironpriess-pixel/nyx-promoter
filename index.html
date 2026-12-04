@@ -532,7 +532,7 @@ button:active,.ev:active,.kpi:active,.qa:active,.hero:active,a.cbtn:active{trans
 </head>
 <body>
 <header class="topbar"><button class="tb-menu" data-open-side aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><button class="brand clubsw" data-act="club" aria-label="Skift mellem Søpavillonen og Hive"><span>Bordbog</span><small id="clubLbl"><i id="clubDot"></i><b id="clubName">Søpavillonen</b> <em>▾</em></small></button><button class="avatar" data-act="profile" id="topAvatar" aria-label="Din profil">?</button></header>
-<div class="wrap"><main id="view"><p class="note" style="padding-top:24px">Henter dine bookinger…</p></main><p class="foot" id="status"></p></div>
+<div class="wrap"><main id="view"><p class="note" style="padding-top:24px">Henter dine bookinger… <small id="bootStep" style="opacity:.5"></small></p></main><p class="foot" id="status"></p></div>
 
 <div class="sidescrim" id="sideScrim"></div>
 <aside class="side" id="side" aria-label="Menu">
@@ -720,18 +720,18 @@ const DK_ERR = { "Invalid login credentials": "Forkert email eller adgangskode",
 const store = {
   sb: null, mode: "venter", uid: null, meta: {}, team: null, members: [], news: [], teamOk: false, pool: {},
   async start() {
-    bootStep = "config";
+    setBoot("config");
     const cfg = await withTimeout(import("./js/config.js"), 15000, "Opsætningen");
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) return this.startLocal("Demo: tallene gemmes kun i denne browser.");
     try {
       var recovering = /type=recovery/.test(location.hash);
-      bootStep = "forbinder";
+      setBoot("forbinder");
       const { createClient } = await withTimeout(import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/+esm"), 20000, "Forbindelsen");
       this.sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true, lock: async (_n, _t, fn) => await fn() } });
     } catch (e) { setStatus("Kunne ikke forbinde. Tjek internettet og genindlæs."); return bootFail("Kunne ikke forbinde: " + (e && e.message || e)); }
     this.mode = "sky";
     this.sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") showNewPassword(); });
-    bootStep = "login";
+    setBoot("login");
     const { data } = await withTimeout(this.sb.auth.getSession(), 15000, "Login");
     if (recovering && data.session) return showNewPassword();
     this.uid = data.session?.user?.id || null; this.email = data.session?.user?.email || "";
@@ -760,10 +760,11 @@ const store = {
     if (!checkHashAdd()) checkHashScan();
   },
   async loadAll() {
-    if (!S.ready) bootStep = "henter";
+    if (!S.ready) setBoot("henter");
     const vw = await this.sb.rpc("nyx_viewer_data");
     this.viewer = !vw.error && vw.data ? vw.data : null;
     if (this.viewer) { S.ready = true; render(); return; }
+    if (!S.ready) setBoot("bookinger");
     let res = await this.sb.from("nyx_docs").select("col,id,data,owner,team");
     if (res.error && /team/.test(res.error.message)) res = await this.sb.from("nyx_docs").select("col,id,data,owner");
     const { data, error } = res;
@@ -776,7 +777,7 @@ const store = {
       else if (r.col === "inbox") { if (own) inbox = r.data || {}; }
       else if (r.col === "bookings" || own || (r.col === "notes" && r.data && r.data.kind === "gaest")) by[r.col] && by[r.col].push({ ...r.data, id: r.id });
     });
-    const step = async (name, f) => { try { await f(); } catch (e) { console.warn(name, e); } };
+    const step = async (name, f) => { if (!S.ready) setBoot(name); try { await f(); } catch (e) { console.warn(name, e); } };
     await step("hold", () => this.loadTeam());
     await step("rolle", () => this.loadRole());
     await step("optaget", () => this.loadTaken());
@@ -789,9 +790,9 @@ const store = {
       if (fresh.length) try { const b = fresh[0]; toast(`${first(crewName(ownerOf(b)))} bookede ${b.club || "Søpavillonen"} · bord ${b.table || "?"} · ${dayLabel(b.date)}${fresh.length > 1 ? " (+" + (fresh.length - 1) + ")" : ""}`, 6000); } catch {}
     }
     try { this.listenCrew(); } catch {}
-    bootStep = "render";
+    setBoot("render");
     render();
-    bootStep = "klar";
+    setBoot("klar");
   },
   listenCrew() {
     const ids = (this.crew || []).map((c) => c.id).sort().join(",");
@@ -951,14 +952,15 @@ function showNewPassword() {
   });
 }
 /* opstart: hvis noget hænger eller fejler, vis hvad der skete og giv en vej videre i stedet for "Henter…" for evigt */
-let bootStep = "starter";
+const APP_VER = "4/12-b";
+let bootStepV = "starter";
+const setBoot = (t) => { bootStepV = t; const el = document.getElementById("bootStep"); if (el) el.textContent = "(" + t + " · " + APP_VER + ")"; };
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + " svarer ikke")), ms))]);
 function bootFail(msg) {
-  if (S.ready && !/render/.test(bootStep)) return;
-  const nav = document.querySelector("nav.tabs"); if (nav) nav.hidden = true;
+  if (S.ready && !/render/.test(bootStepV) && !document.getElementById("bootStep")) return;
   view.innerHTML = `<div class="login" style="text-align:center"><h3 style="margin:0">Appen kunne ikke starte</h3>
     <p class="note">Tjek at du har internet, og prøv igen. Hjælper det ikke, så log ud og ind igen.</p>
-    <p class="sh" style="word-break:break-word">${esc(String(msg || "Ukendt fejl"))} <small>(${esc(bootStep)})</small></p>
+    <p class="sh" style="word-break:break-word">${esc(String(msg || "Ukendt fejl"))} <small>(${esc(bootStepV + " · " + APP_VER)})</small></p>
     <button class="btn teal" data-boot="retry">Prøv igen</button><button class="btn" data-boot="logout" style="margin-top:8px">Log ud</button></div>`;
   view.querySelector('[data-boot="retry"]').onclick = () => location.reload();
   view.querySelector('[data-boot="logout"]').onclick = () => { try { Object.keys(localStorage).filter((k) => /^sb-|supabase/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch {} location.reload(); };
@@ -1061,6 +1063,14 @@ function syncBadge() {
   } catch {}
 }
 function render() {
+  try { renderInner(); }
+  catch (e) {
+    console.error(e);
+    const v = document.getElementById("view"); if (!v) return;
+    v.innerHTML = `<div class="login" style="text-align:center"><h3 style="margin:0">Noget gik galt</h3><p class="note">Siden kunne ikke vises. Send et billede af det her til Niels.</p><p class="sh" style="word-break:break-word">${esc(e && e.message || e)}<br><small>${esc(String(e && e.stack || "").split("\n").slice(0, 3).join(" | "))} · ${APP_VER}</small></p><button class="btn teal" onclick="location.reload()">Prøv igen</button></div>`;
+  }
+}
+function renderInner() {
   setTimeout(syncBadge, 0);
   document.body.classList.toggle("viewer", !!store.viewer);
   if (store.viewer) { if (S.ready) view.innerHTML = vViewer(); return; }
@@ -2700,6 +2710,8 @@ view.addEventListener("click", (e) => {
 }
 
 render();
+setBoot("starter");
+setTimeout(() => { if (document.getElementById("bootStep")) bootFail("Det tager for lang tid at starte"); }, 12000);
 store.start();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
