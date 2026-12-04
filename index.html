@@ -727,7 +727,7 @@ const store = {
       var recovering = /type=recovery/.test(location.hash);
       setBoot("forbinder");
       const { createClient } = await withTimeout(import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/+esm"), 20000, "Forbindelsen");
-      this.sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true, lock: async (_n, _t, fn) => await fn() } });
+      this.sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
     } catch (e) { setStatus("Kunne ikke forbinde. Tjek internettet og genindlæs."); return bootFail("Kunne ikke forbinde: " + (e && e.message || e)); }
     this.mode = "sky";
     this.sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") showNewPassword(); });
@@ -952,7 +952,7 @@ function showNewPassword() {
   });
 }
 /* opstart: hvis noget hænger eller fejler, vis hvad der skete og giv en vej videre i stedet for "Henter…" for evigt */
-const APP_VER = "4/12-b";
+const APP_VER = "4/12-c";
 let bootStepV = "starter";
 const setBoot = (t) => { bootStepV = t; const el = document.getElementById("bootStep"); if (el) el.textContent = "(" + t + " · " + APP_VER + ")"; };
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + " svarer ikke")), ms))]);
